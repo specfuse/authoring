@@ -24,6 +24,63 @@ Newest first. An entry is **pending** until the kit release that pins it is publ
 | **Tracked issues** | you were waiting on a fix |
 | **Kit changes** | you want to know what moved in the handbooks, rules and tooling |
 
+## 0.27.0
+
+**Status: pending.** Pinned by kit `v0.35.0` (jar sha256 `2ac2fce2…810d84eb7`; full record in [`compatibility.md`](https://github.com/specfuse/authoring/blob/main/compatibility.md) §63). Generator release date: 2026-12-01.
+
+### Now usable
+
+**`mcpHost` on a real manifest.** The warning carried since `0.24.0` is lifted: a real manifest generated, built and passed its conformance tests, and a real client read, previewed and confirmed a write on a local stack. `mcpEvalHarness` is still unverified with a real model. See `Project_File.md` §1.5.
+
+### Before you regenerate
+
+**Spec authors.** These new ERRORs report what used to be dropped silently or break only the build:
+
+- `REQUIRED_PROPERTY_MISSING`: a `required` name with no property (`API_Handbook.md` §1.9).
+- `ENTITY_FILTERABLE_PROPERTY_MISSING`, `ENTITY_SEARCHABLE_PROPERTY_UNSEARCHABLE_STORAGE`, and `PROTECTION_ENCRYPTED_SEARCHABLE` on a dotted encrypted entry (`API_Handbook.md` §9). `ENTITY_FILTERABLE_PROPERTY_UNSUPPORTED` is a WARNING.
+- `OPERATION_PAGINATED_WITHOUT_PAGE_PARAMETERS`: a paginated list without `page` and `pageSize`, when `apiController` is registered (§1.7).
+- `ARTIFACT_SCHEMA_DEPENDENCY` now checks every `Error` member the exceptions fill (§11). The kit's `Error` passes.
+- MCP manifests: `MCP_HOST_WITHOUT_MANIFESTS`, `MCP_READ_TOOL_NO_RESULT`, `MCP_COMPOSITE_NO_TENANT_ANCHOR`, and `MCP_INPUT_NOT_PRODUCIBLE` on declared composite inputs. `MCP_CLIENT_TRUST_UNMARKED` is a WARNING.
+
+**API clients (C#)**
+
+- **A list applies `search`.** A caller that sends `search` and expects every row must stop sending it.
+- **No undeclared `"unknown"` in a response.** A required enum still at `UNKNOWN` now answers 500, naming the row; an optional one is `null` (`Vendor_Extensions.md` §1.4.1).
+
+**C# component repos.** [`csharp-component-guide.md`](csharp-component-guide.md) §9.5 has the steps.
+
+- **Repository finder signatures gain `string? search = null`** for entities searching owned-type members. Pass the `CancellationToken` by name before the regen; fix Moq lambdas in the regen PR.
+- **Under a renaming `dbColumn` override**, encrypted ciphertext and blind-index columns are renamed. Make sure the migration renames rather than drops them.
+- **MCP hosts** default to `Stateless`, need a token naming its user, and share a replay guard across replicas.
+
+**Dart/Flutter apps.** Three corrections to the `0.26.0` recipe below:
+
+1. After dropping `custom_lint`, enable `riverpod_lint` as a native analyzer plugin under the top-level `plugins:` key of `analysis_options.yaml` (`riverpod_lint:` with `version: ^3.2.0`), and prefix every existing `// ignore:` for one of its rules as `riverpod_lint/<rule>`.
+2. On Flutter 3.50.1, `flutter analyze` drops analyzer-plugin diagnostics for the root package. Run analyze steps and gates as `dart analyze` (for example `dart analyze --fatal-warnings`).
+3. The `material.dart` deprecation is an `info`. It fails only a gate that treats infos as fatal, which `flutter analyze` does by default.
+
+### Known issues
+
+- **Chain-owned events carry no tenant header (`clabonte/generator#3295`).** Unchanged; see `AsyncAPI_Handbook.md`.
+- **Under `encryption.keyScope: tenant`, a field two or more `belongsTo` hops below the tenant cannot be encrypted (`#3372`).** Unchanged; see `Project_File.md` §15.
+
+### New in the spec
+
+- **MCP manifests:** `server` is any lowercase kebab-case name; a composite declares `inputs:`; `confirmation: server` keeps a tool for the server's own question once a host trusts a client's approval prompt (`Project_File.md` §1.5).
+
+The vendor-extension vocabulary is unchanged. The MCP manifest vocabulary gains `confirmation` and `inputs`.
+
+### Tracked issues
+
+`clabonte/generator#3271` and `#3289` are fixed. Still open: `#3295` and `#3372`.
+
+### Kit changes
+
+- `Project_File.md` §1.5 lifts the MCP host warning and documents the new manifest keys and findings.
+- `API_Handbook.md`, `Vendor_Extensions.md` and `AsyncAPI_Handbook.md` document the new findings and behaviour above.
+- The C# component guide adds §9.5.
+- Also in this kit release: `Project_File.md` §15 states that the `pci` profile floors `pii` project-wide (#204), and four consumer handoffs are adopted (#208): when an AI may write to an entity with `untrusted` fields (`AI_Access_Policy_Framework.md` §3.7), a retrievable third-party secret and the whole-value mask (`Vendor_Extensions.md`), and corrections to the Arazzo `draft` lifecycle and input-default tokens. The generator-side asks are `compatibility.md` follow-up 17 (`clabonte/generator#3613`–`#3619`).
+
 ## 0.26.0
 
 **Status: published.** Pinned by kit `v0.34.0` (released 2026-11-27) (jar sha256 `82ed3138…5faf4416`; full record in [`compatibility.md`](https://github.com/specfuse/authoring/blob/main/compatibility.md) §62). Generator release date: 2026-11-27.
@@ -43,7 +100,7 @@ Newest first. An entry is **pending** until the kit release that pins it is publ
 
 1. Raise the app's `environment.sdk` to `>=3.13.0` and `environment.flutter` to `>=3.47.0`.
 2. Bump the app's own pins to overlap the generated ones: `flutter_riverpod ^3.5.0`, `riverpod_annotation ^4.0.8`, `riverpod_generator ^4.0.10`, `freezed ^4.0.1`, `build_runner ^2.15.3`, `json_annotation ^4.12.0`, `json_serializable ^6.14.1`.
-3. Remove `custom_lint` from `dev_dependencies` and its plugin entry from `analysis_options.yaml`, and move `riverpod_lint` to `>=3.1.9`. A lint package of your own built on `custom_lint_builder` must go too; if it lives inside the app's tree, delete it or add it to `analyzer: exclude:`.
+3. Remove `custom_lint` from `dev_dependencies` and its plugin entry from `analysis_options.yaml`, and move `riverpod_lint` to `>=3.1.9`; generator `0.27.0` corrected this step, see its entry. A lint package of your own built on `custom_lint_builder` must go too; if it lives inside the app's tree, delete it or add it to `analyzer: exclude:`.
 4. Run `flutter pub get`, then `dart run build_runner build --delete-conflicting-outputs`, then `dart format .`. The new language version reformats files you did not touch, generated ones included; review that diff on its own.
 5. Remove `const` wherever it reaches a generated provider: providers are now `final xProvider = X._();`. Drop `const` from a list literal holding them, and make a `const` variable `final`.
 6. Replace any test use of a Riverpod internal API with `ProviderContainer` / `ProviderScope`, and delete the imports that leaves unused.

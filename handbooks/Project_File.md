@@ -193,7 +193,7 @@ The three spec-path fields tell the generator where to find the bundled inputs.
 
 ### 1.5 `mcpManifests` (generator `0.24.0`)
 
-> **⚠ Do not register `mcpHost` or `mcpEvalHarness` on a real manifest through `0.26.0`.** They are verified on fixtures only. On a real manifest the operation-backed tools fail to compile against the generated service signatures (`CS7036`, `CS0411`, `CS1503`), and a list tool reports only a success text, never the rows it read (`clabonte/generator#3271`). On `0.24.0` and `0.25.0` there was worse: **a preview tool committed instead of rolling back, so a `preview-*` tool performed the real write with no confirmation**, composite tools advertised required ids a caller could not obtain, and tool files missed the Domain usings. `0.26.0` fixes those three. A group that does not register these two is unaffected. `mcpServerResources`, `validate` and the `MCP_*` findings work as documented.
+> **`mcpHost` can be registered on a real manifest from generator `0.27.0`.** Through `0.26.0` it was verified on fixtures only, and on a real manifest the generated tools did not compile; on `0.24.0` and `0.25.0` a preview tool also committed the real write. At `0.27.0` the generator team generated and built a real manifest with `mcpServerResources`, `mcpServer`, `mcpHost`, `mcpRuntimeConformanceTest` and `mcpHostConformanceTest` registered, ran its conformance tests, and drove it from a real client on a local stack. Not run: production, scopes outside shadow mode, and a second confirming client. **`mcpEvalHarness` is still unverified with a real model.** The host runtime (session mode, confirmation, trusted clients) is described in the generator's `docs/MCP-RUNTIME.md`; the C# component guide §9.5 lists what changed at `0.27.0`.
 
 **Purpose**: A file, or a directory of `*.mcp.yaml` files, resolved against the project file's directory like `arazzoSpecifications`. A manifest declares one MCP server's tools, prompts and resources.
 
@@ -213,11 +213,16 @@ tools:
 | Level | Keys |
 |---|---|
 | Manifest | `server`, `tools`, `budget`, `tokenBudget`, `evalThreshold`, `resources` |
-| Tool | `toolName`, `kind` (`tool`, `prompt`), `source`, `title`, `description`, `entities`, `fieldSet`, `responseFields`, `previewTool`, `requiresConfirmation`, `maxPageSize`, `examples`, `x-version` |
+| Tool | `toolName`, `kind` (`tool`, `prompt`), `source`, `title`, `description`, `entities`, `fieldSet`, `responseFields`, `previewTool`, `requiresConfirmation`, `confirmation` (`0.27.0`), `inputs` (`0.27.0`), `maxPageSize`, `examples`, `x-version` |
+| `inputs[]` entry | `name`, `type` (`string`, `integer`, `number`, `boolean`), `format` (`uuid`, `date`, `date-time`), `required` (default `true`), `description` |
 | `source.type` | `operation`, `workflow`, `composite` |
 | Resource | `name`, `enum`, `schema` |
 
-**`server` is a closed list through `0.26.0`** (`clabonte/generator#3289`): `admin`, `compliance`, `inbound`, `ops`, `scheduling`, `workforce`. Anything else is `MCP_MANIFEST_SHAPE_INVALID`. `budget` takes 1 to 40, `maxPageSize` 1 to 100.
+**`server` is any lowercase kebab-case name from `0.27.0`** (`loans`, `order-desk`). Through `0.26.0` it was a closed list of six (`admin`, `compliance`, `inbound`, `ops`, `scheduling`, `workforce`), and anything else was `MCP_MANIFEST_SHAPE_INVALID`. `budget` takes 1 to 40, `maxPageSize` 1 to 100.
+
+**A composite declares its inputs with `inputs:` (`0.27.0`).** Valid only on a `composite` tool. The declaration is the composite's contract: the generated input record, the advertised signature and the conformance facts carry exactly these inputs, typed from the declaration (`date` is a C# `DateOnly`, `uuid` a `Guid`). So a composite can take an input none of its members declares. A composite without `inputs:` derives its inputs from its members as before.
+
+**`confirmation: server` (`0.27.0`)** keeps a tool for the server's own confirmation question. It implies `requiresConfirmation`, and a preview tool may not declare it. It matters once a host trusts a named OAuth client's own approval prompt as the confirmation (`SpecfuseMcpOptions.TrustedApprovalClients`, empty by default): such a client is refused a `confirmation: server` tool with `confirmation_server_only`. Declare it on every destructive or platform-wide write; `validate` warns `MCP_CLIENT_TRUST_UNMARKED` on one that lacks it. The effects file moves to `schemaVersion: 2` and the runtime reads only version 2, so regenerate the effects files and the runtime together.
 
 **What `validate` checks**, all ERROR unless marked (`java -jar <jar> extensions` prints the current vocabulary):
 
@@ -228,7 +233,11 @@ tools:
 | `MCP_SOURCE_UNRESOLVED` and the other reference codes | A manifest reference names nothing |
 | `MCP_VERB_NOT_PERMITTED` and the other permission codes | A tool does more than the touched entities' `aiAccess` allows |
 | `MCP_OPERATION_CLOSURE_NOT_READABLE` | A tool's response reaches an entity whose `aiAccess` does not grant `read`. Grant `read` on that entity on its own merits, or narrow `fieldSet` / `responseFields` |
-| `MCP_INPUT_NOT_PRODUCIBLE` | A required input that no tool on the server produces and the caller cannot supply |
+| `MCP_INPUT_NOT_PRODUCIBLE` | A required input that no tool on the server produces and the caller cannot supply. From `0.27.0` it also judges a composite's declared `inputs:`: a required identifier-like entry (name ending in `Id`, or `format: uuid`) that no other tool returns and no tenant key supplies. Make it `required: false` or add a tool that returns it |
+| `MCP_COMPOSITE_NO_TENANT_ANCHOR` (`0.27.0`) | A composite none of whose members has all its ids supplied, so no member can anchor the tenant check |
+| `MCP_HOST_WITHOUT_MANIFESTS` (`0.27.0`) | A group registers `mcpHost` and `mcpManifests` is unset or names a directory with no `*.mcp.yaml`. The host would generate with no tools |
+| `MCP_READ_TOOL_NO_RESULT` (`0.27.0`) | A non-list read tool whose operation answers with a bare value and no model, so it would return no structured content. Back it with an operation that returns the data |
+| `MCP_CLIENT_TRUST_UNMARKED` (WARNING, `0.27.0`) | A destructive or platform-wide write tool without `confirmation: server` |
 | `MCP_ADVERTISED_SIZE` (SUGGESTION) | The server's size in tokens, one finding per server. **`generate --fail-on-findings=suggestion` therefore fails every project with a manifest**: use `warning` |
 | `MCP_ADVERTISED_SIZE_EXCEEDED` (WARNING) | The measured size is over `tokenBudget` |
 
@@ -1112,7 +1121,7 @@ Three opt-in C# ids, none in the snapshot list above. Each emits only when regis
 | `hostedScheduledJob` | `0.24.0` | The generic-host group | `{Job}ScheduledJob.g.cs` per job placed under `schedules.inProcess` or `schedules.cronJob`, plus `ScheduledJobRunner` for `cronJob` (§17.3). `inProcess` needs the `Cronos` package. |
 | `eventRuntimeHosted` | `0.24.0` | The generic-host group, beside `hostedTopicConsumer` | `HostedEventOutboxDrainer`, `HostedEventOutboxRetention` and `HostedEventInboxRetention`, when `runtime.host` is `genericHost` (§17.3). |
 | `mcpServerResources` | `0.24.0` | A C# group | An effects and a descriptions file per manifest server (§1.5). |
-| `mcpHost`, `mcpEvalHarness` | `0.24.0` | **Do not register on a real manifest through `0.26.0`** (§1.5) | `AddSpecfuseMcp()` and the tool, prompt and resource classes; a harness scoring a model's tool selection. |
+| `mcpHost`, `mcpEvalHarness` | `0.24.0` | `mcpHost` usable on a real manifest from `0.27.0`; `mcpEvalHarness` still unverified with a real model (§1.5) | `AddSpecfuseMcp()` and the tool, prompt and resource classes; a harness scoring a model's tool selection. |
 | `tenantIsolationTest` | `0.21.0` | Test | `Generated/Unit/Infrastructure/TenantIsolationTests.g.cs`: per tenant-owned entity, a list never returns the foreign tenant's rows, a get, update or delete of a foreign row answers not found, `Unrestricted` sees both tenants, an empty visibility sees nothing, the model carries the `Tenant` filter. Adds the within-tenant facts for entities that declare `x-entity.visibility`. `TestSeed` gains the foreign tenant's graph. | Needs a `tenancy` block. Emits nothing unless a `Tenant` or `Visibility` filter is declared. The Test project must reference Infrastructure. Runs in memory under the unit-test step, not under the functional suite. |
 | `bareIgnoreSourceScanTest` | `0.21.0` | Test | `Generated/Unit/Infrastructure/BareIgnoreSourceScanTest.g.cs`: fails when hand-written C# calls `IgnoreQueryFilters()` with no argument, which drops the `Tenant` filter too, unless the call is listed in `bare-ignore-query-filters.baseline` at the solution root. | Needs a `tenancy` block and `tenancy.enforcement` unset; otherwise it emits nothing. The baseline is yours, never generated, and only shrinks: a missing file reads as empty, and a line for a call that is gone fails as stale. |
 
