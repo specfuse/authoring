@@ -1456,6 +1456,8 @@ OrderStatus:
 
 **Scope**: An enum schema (`type: string` + `enum:`). **Opt-in**: an enum without the key generates byte-identical output, and that is the right default for an enum whose value set is a contract — a client that does not know a value should fail loudly.
 
+> **The C# server stops sending an undeclared `unknown` from generator `0.27.0`.** Every generated C# enum keeps `UNKNOWN = 0` as its default, so a row whose value was never set used to answer `"unknown"`, a value the spec does not declare. Generated controllers now carry `[DeclaredEnumResponse]`: a required enum property holding `UNKNOWN` fails the request with `UndeclaredEnumValueException` (a 500 naming the type, property and row id), and an optional one is written as `null`. An enum that is `x-extensible` or declares `unknown` itself passes unchanged. Event bodies and JSON columns still carry `UNKNOWN`.
+
 **Schema**:
 ```yaml
 x-extensible: true   # boolean; absent or false means "an unknown value is an error"

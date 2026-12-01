@@ -505,6 +505,27 @@ What hand-written code and tests can see:
 - **A new artifact pair, `apiClient` and `apiClientFake`**, for a service calling another Specfuse service. Opt-in, and a group that does not register them is unchanged (`Project_File.md` §11.1).
 - **MCP:** do not register `mcpHost` or `mcpEvalHarness` on a real manifest yet (`Project_File.md` §1.5).
 
+### 9.5 Upgrading to generator 0.27
+
+One migration, only for a project whose `namingOverrides.dbColumn` renames columns (`snake_case`, `camelCase`, …):
+
+- **Encrypted ciphertext and blind-index columns follow `dbColumn`.** `SecretOversizedCiphertext` becomes `secret_oversized_ciphertext`, and the blind indexes `email_equality` / `phone_prefix`. **Check that the migration says `RenameColumn`**: a drop and add loses the stored ciphertext. A project with no override, or with `PascalCase`, regenerates byte-identical.
+
+What hand-written code and tests can see:
+
+- **CS1503 on a repository finder.** For an entity whose `searchableProperties` name owned-type members (`title.en`), `I{Aggregate}Repository` finders gain `string? search = null` after the query specification. A caller passing the `CancellationToken` by position now binds it to `search`: pass it by name, `cancellationToken: ct`, which also compiles before the regen, so that fix can land first. A Moq `Setup` or `Verify` over such a finder must pass `It.IsAny<string?>()` as its second argument; that edit does not compile on the old signature, so it goes in the regen PR. Hand-written implementations and overrides add the parameter.
+- **A list returns fewer rows.** The generated list applies `search` (API handbook §9), and `TotalItems` counts only the matches. The generated service test now checks that `search` reaches the finder.
+- **A 500 where a response carried `"unknown"`.** A required enum property still at `UNKNOWN` fails with `UndeclaredEnumValueException`, which names the row; fix the writer or the stored rows (`Vendor_Extensions.md` §1.4.1).
+- **New `validate` errors** on the spec side: `REQUIRED_PROPERTY_MISSING`, `ENTITY_FILTERABLE_PROPERTY_MISSING`, `ENTITY_SEARCHABLE_PROPERTY_UNSEARCHABLE_STORAGE`, `OPERATION_PAGINATED_WITHOUT_PAGE_PARAMETERS`, and a wider `ARTIFACT_SCHEMA_DEPENDENCY` on `Error`.
+- **Workers retry a SQL connection dropped during the login handshake** instead of dead-lettering the message, and a `QuerySpecification` filter value reaches SQL as a parameter.
+
+**MCP hosts** (`mcpHost` is now usable on a real manifest, `Project_File.md` §1.5):
+
+- **The host is `Stateless` by default.** `SpecfuseMcpOptions.SessionMode` was `StatefulForInitializeClients`. A client that declares elicitation is asked to confirm a write by retrying the call with a sealed state, sealed through `IDataProtectionProvider`. A host with more than one replica shares the data protection key ring **and** the `IMcpConfirmationReplayGuard` (register one before `AddSpecfuseMcp`; the default is in memory), because a confirmation is now usable once.
+- **A token must name its user** in `sub`, `nameidentifier` or `upn`, or `/mcp` answers `401`. Map another claim to one of those at authentication.
+- **Writes reach the service.** The MCP caller context carries `If-Match: *` through `CallerContext.ServerSetsPrecondition`, so concurrency gates no longer refuse every MCP write; REST still refuses `If-Match: *` from an ordinary caller. Events a tool's write emits now name the caller. `McpCallerContextFactory.Create` gains a required `bool writes`.
+- **A refusal carries its code** in `_meta` under `dev.specfuse/errorCode`, and a structured success adds a second text block holding the JSON. A client or test expecting exactly one content block must change.
+
 ## 10. The audit checklist
 
 Run from the component repo root. Every check names the section with the explanation and the fix. The IDs are stable; the interactive page uses the same ones.
