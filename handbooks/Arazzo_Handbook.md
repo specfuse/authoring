@@ -578,6 +578,10 @@ workflows:
         # ... (no onFailure -- inherits workflow default: end on failure)
 ```
 
+### 5.6 Operations authenticated by a request signature
+
+A scenario step against an operation that checks a signature over the request body, such as a webhook or a signed intake endpoint, has no way to sign its call: no extension declares a signature scheme, and the generated scenario test and `apiFunctionalTest` send none, so those steps answer `401`. A workable local answer is a test host that signs any request to that route which carries no signature header, with a test secret, plus the header declared as an optional parameter so a rejection step can send a wrong value. That cannot test a missing signature, and the signing rule lives in test code the spec does not see.
+
 ---
 
 ## 6) Async Step Modeling
@@ -921,7 +925,7 @@ Date tokens are resolved in a restricted set of fields only. Tokens appearing an
 
 **Allowed locations:**
 - `x-setup.inputs.*` values
-- Workflow `inputs.*` default values
+- Workflow `inputs.*` default values. **Not resolved by the generated C# scenario test through generator `0.27.0`:** the default becomes `[InlineData("@now")]` and the step sends the raw string. Put the token in each step's `requestBody.payload` instead, where it does resolve; two steps then send slightly different instants
 - Step `requestBody.payload.*` values
 - Step `parameters.*` values (inside the payload, not in path expressions)
 
@@ -993,7 +997,7 @@ See Section 4.2 for the full schema.
 
 ### 10.2 Lifecycle
 
-1. **`draft`** -- scenario is under development; not yet consumed by test generation or documentation
+1. **`draft`** -- scenario is under development. **The generator does not act on it**: measured at generator `0.27.0`, a `draft` scenario still gets its `scenarioFunctionalTest` class, with no `Skip`, and the scenario documentation still renders it. So a scenario whose steps cannot pass yet cannot be landed for documentation only; keep it on a branch, or keep it out of the folder `arazzoSpecifications` names
 2. **`stable`** -- scenario is in production; changes follow evolution rules
 3. **`deprecated`** -- scenario is being phased out; `deprecatedAt` and `replacedBy` are required; `removalDate` is optional
 
