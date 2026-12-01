@@ -1538,7 +1538,7 @@ x-classification:
 | `sensitive` | Business-confidential data | Same snapshot/AI-access rules as `pii`. Triggers heightened audit logging on read. |
 | `confidential` | Business-confidential, not personally identifying | Same snapshot/AI-access rules as `sensitive`. May co-occur with `exposed` when shown to an entitled viewer. |
 | `financial` | Monetary amounts, balances, settlement data | Heightened audit logging. May co-occur with `exposed` — a customer seeing their own invoice total is exactly that. |
-| `credential` | Secrets that authenticate a principal | Never safe to return. MUST NOT co-occur with `exposed`. |
+| `credential` | Secrets that authenticate a principal | Never safe to return. MUST NOT co-occur with `exposed`. Requires `writeOnly` or `x-internal-only` (`PROTECTION_CREDENTIAL_REQUIRES_WRITE_ONLY`, ERROR, still so at generator `0.27.0`), so it does not fit a **third-party secret the tenant stores in order to read it back**, such as the password for a supplier's website. Classify that one `confidential`, and declare its protection yourself, because `confidential` carries no `law25` floor that forces it: `atRest: encrypted`, a whole-value mask `masking: { first: 0, last: 0 }`, and an `unmask` rule naming who may read it. |
 | `cardholder` | Cardholder data (PAN and equivalents) | Never safe to return. MUST NOT co-occur with `exposed`. |
 | `sad` | PCI Sensitive Authentication Data (CVV, track, PIN block) | Never safe to return, and MUST NOT be retained after authorisation. MUST NOT co-occur with `exposed`. |
 | `untrusted` | **From generator `0.24.0`.** Authored outside the tenant's authenticated principals, such as free text a customer typed | **Mark a field when ANY ingestion path can fill it with text written outside the tenant's signed-in users**: an inbound email's subject, an uploaded file's name. Text your own staff type does not qualify, even free text. Most entities have a `notes` field, so that reading would make every write tool confirm, and a gate that always fires gets switched off. States provenance, nothing about protection. It does not satisfy `PII_FIELD_MISSING_CLASSIFICATION`: an `email` classified only `[untrusted]` is still reported, so write `[pii, untrusted]`. `PROTECTION_ATREST_REQUIRED` still applies, so declare `x-protection.atRest` beside it. It triggers no snapshot acknowledgement and no retention requirement on its own (`[pii, untrusted]` still does). Inherited by a derived DTO like any token, and also accepted at `x-entity.valueObjects.<p>.classification`. |
@@ -1687,6 +1687,9 @@ A `writeOnly` property is never returned, so it is never masked.
 | none (`atRest: encrypted`) | `12345` | `****45` |
 | `{ first: 2, last: 2 }` | `123456789` | `12****89` |
 | `{ first: 2, last: 2 }` | `12345` | `****45` |
+| `{ first: 0, last: 0 }` | any non-empty value | `****` |
+
+**A whole-value mask is `{ first: 0, last: 0 }`.** Use it for anything password-like, which the default would show the last four characters of. Its masked form is the constant `****`, so an echo is detectable exactly: give the property on the write DTOs `pattern: '^(?!\*{4}$).*$'` and an echoed mask answers `400`. The pattern hard-codes the generator's fill, so it stops guarding if the fill ever changes, and it makes `****` itself unstorable.
 
 **Who masks.** Only the generated **C#** API. Dart and TypeScript clients mask nothing — the server decides, and a client receives what it was sent. Measured: no Dart, TypeScript or Python template at `0.14.0` references the mask.
 

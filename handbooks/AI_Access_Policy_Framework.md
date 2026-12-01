@@ -233,6 +233,20 @@ Whenever `operations` contains any of `create`, `update`, or `delete` (well — 
 
 The same placement rules as other entity-level metadata.
 
+### 3.7 Writing to an entity whose fields are `untrusted`
+
+An agent that reads `untrusted` fields (`Vendor_Extensions.md` §1.5: text written outside the tenant's signed-in users, such as an inbound email) is reading input an attacker can shape. It may still write back to the same entity, under these bounds:
+
+- **Only a closed list of label fields.** `writableProperties` names the fields that record the agent's judgement, such as a category, a priority or a summary. It names no tenancy, ownership, routing, trust, visibility or retention field.
+- **Fields that follow from the label are set by rule, not by the agent**, even when they follow mechanically. If a category decides a retention date or a "hidden" flag, a rule-based worker sets those after reading the category.
+- **Free text the agent writes from untrusted input is itself `untrusted`.** Classify a generated summary that way.
+- **Check the output by rule before it is written**: a foreign key resolves to an active row, an enum value is declared, a date is plausible, free text is within length and carries no links or secret-shaped strings. Nothing in the spec declares this check, so it lives in the worker's hand-written code and needs its own test.
+- **Nothing irreversible follows from a label alone.**
+
+Two alternatives move the write without removing it, so they are not safer: a separate entity the agent writes, whose labels still have to reach the parent row where access, retention and list filters read them, and a propose-then-apply hop through a second worker.
+
+`aiAccess` grants per entity, not per worker: it cannot say that only the classifying worker may write those fields (§5). `x-ai.entities.updates` on the worker states its intent and restricts no one else. Until the framework can scope a grant, record which worker the grant exists for in `reason`, and refuse the entity's write tools in MCP manifest review.
+
 ---
 
 ## 4) `ownedBy` Semantics
@@ -278,7 +292,7 @@ The single `aiAccess` block treats "AI" as monolithic. When a project has multip
 
 The framework will extend to allow `aiAccess` keyed by agent role — without breaking the single-block form — when the need surfaces in production usage. Until then, the recommendation is to keep access conservative: the policy reflects the *least-trusted* agent that touches the entity, and the runtime enforces additional restrictions on more-restricted agents at the agent layer rather than the data layer.
 
-If your project hits this limitation early, file a kit issue with the specific scenario — it shapes the extension design.
+If your project hits this limitation early, file a kit issue with the specific scenario — it shapes the extension design. One reported case: a write granted to a single worker on an entity with `untrusted` fields (§3.7).
 
 ---
 
