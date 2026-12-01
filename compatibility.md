@@ -336,15 +336,15 @@ Accidental-deletion risk is fenced by the already-mandatory `If-Match` (forcing 
 
 ### 17. Consumer asks from the 2026-12-01 handoff batch (kit `v0.35.0`)
 
-**Status:** kit documents current behaviour and workarounds; each item below is a generator-side ask, unfiled. Measured on generator `0.27.0` unless stated.
+**Status:** kit documents current behaviour and workarounds; each item below is a generator-side ask, filed 2026-12-01. Measured on generator `0.27.0` unless stated.
 
-1. **A `draft` scenario is consumed anyway.** It gets its `scenarioFunctionalTest` class with no `Skip`, and its documentation renders (`Arazzo_Handbook.md` §10.2). Ask: honour `draft`, or give a way to mark a scenario not yet runnable.
-2. **A date token in a workflow input default is not resolved.** `default: "@now"` becomes `[InlineData("@now")]` and is sent raw; reproduced on `0.26.0` and `0.27.0`, although `0.27.0`'s `csharpLiteralForDefault` now references `DateTokens` (`Arazzo_Handbook.md` §8.4).
-3. **No way to declare a request-signature scheme** (header, algorithm, signed content, secret setting), so generated tests cannot sign calls to webhooks or signed intake (`Arazzo_Handbook.md` §5.6). Ask WARNING first if a rule comes with it.
-4. **`credential` cannot be read back.** `PROTECTION_CREDENTIAL_REQUIRES_WRITE_ONLY` admits only `writeOnly` / `x-internal-only`; the kit points a retrievable third-party secret at `confidential`, which loses the `law25` floor. Ask: accept a whole-value mask plus an `unmask` rule as a third satisfier.
-5. **Echo detection for a whole-value string mask.** Its masked form is the constant `****`, so the generated PUT and PATCH could treat it as an echo, as they already do for a masked date. The kit documents a `pattern` workaround (`Vendor_Extensions.md` §1.5). Ask opt-in or WARNING first.
-6. **A tenant check on client-writable references to a global entity** (from the 2026-10-20 handoff, unchanged at `0.27.0`): a WARNING for a client-writable `x-references: E` where `E` has no `belongsTo` path to a tenancy root and the containing entity is tenant-scoped, then an opt-in way to name the membership that scopes `E` (`Vendor_Extensions.md`, `x-references`).
-7. **`aiAccess` writes on an entity with `untrusted` fields.** A possible WARNING when an entity has an `untrusted` property and a write verb, as a prompt to justify it; and a way to scope a grant to named workers (`AI_Access_Policy_Framework.md` §3.7, §5).
+1. **A `draft` scenario is consumed anyway.** It gets its `scenarioFunctionalTest` class with no `Skip`, and its documentation renders (`Arazzo_Handbook.md` §10.2). Ask: honour `draft`, or give a way to mark a scenario not yet runnable. `clabonte/generator#3613`.
+2. **A date token in a workflow input default is not resolved.** `default: "@now"` becomes `[InlineData("@now")]` and is sent raw; reproduced on `0.26.0` and `0.27.0`, although `0.27.0`'s `csharpLiteralForDefault` now references `DateTokens` (`Arazzo_Handbook.md` §8.4). `clabonte/generator#3614`.
+3. **No way to declare a request-signature scheme** (header, algorithm, signed content, secret setting), so generated tests cannot sign calls to webhooks or signed intake (`Arazzo_Handbook.md` §5.6). Ask WARNING first if a rule comes with it. `clabonte/generator#3615`.
+4. **`credential` cannot be read back.** `PROTECTION_CREDENTIAL_REQUIRES_WRITE_ONLY` admits only `writeOnly` / `x-internal-only`; the kit points a retrievable third-party secret at `confidential`, which loses the `law25` floor. Ask: accept a whole-value mask plus an `unmask` rule as a third satisfier. `clabonte/generator#3616`.
+5. **Echo detection for a whole-value string mask.** Its masked form is the constant `****`, so the generated PUT and PATCH could treat it as an echo, as they already do for a masked date. The kit documents a `pattern` workaround (`Vendor_Extensions.md` §1.5). Ask opt-in or WARNING first. `clabonte/generator#3617`.
+6. **A tenant check on client-writable references to a global entity** (from the 2026-10-20 handoff, unchanged at `0.27.0`): a WARNING for a client-writable `x-references: E` where `E` has no `belongsTo` path to a tenancy root and the containing entity is tenant-scoped, then an opt-in way to name the membership that scopes `E` (`Vendor_Extensions.md`, `x-references`). `clabonte/generator#3618`.
+7. **`aiAccess` writes on an entity with `untrusted` fields.** A possible WARNING when an entity has an `untrusted` property and a write verb, as a prompt to justify it; and a way to scope a grant to named workers (`AI_Access_Policy_Framework.md` §3.7, §5). `clabonte/generator#3619`.
 
 ---
 

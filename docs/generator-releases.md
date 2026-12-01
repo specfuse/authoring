@@ -79,7 +79,7 @@ The vendor-extension vocabulary is unchanged. The MCP manifest vocabulary gains 
 - `Project_File.md` §1.5 lifts the MCP host warning and documents the new manifest keys and findings.
 - `API_Handbook.md`, `Vendor_Extensions.md` and `AsyncAPI_Handbook.md` document the new findings and behaviour above.
 - The C# component guide adds §9.5.
-- Also in this kit release: `Project_File.md` §15 states that the `pci` profile floors `pii` project-wide (#204), and four consumer handoffs are adopted (#208): when an AI may write to an entity with `untrusted` fields (`AI_Access_Policy_Framework.md` §3.7), a retrievable third-party secret and the whole-value mask (`Vendor_Extensions.md`), and corrections to the Arazzo `draft` lifecycle and input-default tokens. The generator-side asks are `compatibility.md` follow-up 17.
+- Also in this kit release: `Project_File.md` §15 states that the `pci` profile floors `pii` project-wide (#204), and four consumer handoffs are adopted (#208): when an AI may write to an entity with `untrusted` fields (`AI_Access_Policy_Framework.md` §3.7), a retrievable third-party secret and the whole-value mask (`Vendor_Extensions.md`), and corrections to the Arazzo `draft` lifecycle and input-default tokens. The generator-side asks are `compatibility.md` follow-up 17 (`clabonte/generator#3613`–`#3619`).
 
 ## 0.26.0
 
