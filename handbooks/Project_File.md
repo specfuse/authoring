@@ -213,7 +213,7 @@ tools:
 | Level | Keys |
 |---|---|
 | Manifest | `server`, `tools`, `budget`, `tokenBudget`, `evalThreshold`, `resources` |
-| Tool | `toolName`, `kind` (`tool`, `prompt`), `source`, `title`, `description`, `entities`, `fieldSet`, `responseFields`, `previewTool`, `requiresConfirmation`, `confirmation` (`0.27.0`), `inputs` (`0.27.0`), `maxPageSize`, `examples`, `x-version` |
+| Tool | `toolName`, `kind` (`tool`, `prompt`), `source`, `title`, `description`, `entities`, `fieldSet`, `responseFields`, `previewTool`, `requiresConfirmation`, `confirmation` (`0.27.0`), `inputs` (`0.27.0`), `output` (`0.28.0`), `maxPageSize`, `examples`, `x-version` |
 | `inputs[]` entry | `name`, `type` (`string`, `integer`, `number`, `boolean`), `format` (`uuid`, `date`, `date-time`), `required` (default `true`), `description` |
 | `source.type` | `operation`, `workflow`, `composite` |
 | Resource | `name`, `enum`, `schema` |
@@ -221,6 +221,16 @@ tools:
 **`server` is any lowercase kebab-case name from `0.27.0`** (`loans`, `order-desk`). Through `0.26.0` it was a closed list of six (`admin`, `compliance`, `inbound`, `ops`, `scheduling`, `workforce`), and anything else was `MCP_MANIFEST_SHAPE_INVALID`. `budget` takes 1 to 40, `maxPageSize` 1 to 100.
 
 **A composite declares its inputs with `inputs:` (`0.27.0`).** Valid only on a `composite` tool. The declaration is the composite's contract: the generated input record, the advertised signature and the conformance facts carry exactly these inputs, typed from the declaration (`date` is a C# `DateOnly`, `uuid` a `Guid`). So a composite can take an input none of its members declares. A composite without `inputs:` derives its inputs from its members as before.
+
+**A composite declares its result with `output:` (`0.28.0`).** `output: { $ref: '#/components/schemas/X' }` names an API model of the specification. The generated base's `ExecuteAsync` returns `X`, the tool advertises `X` as its output schema, and no item or output records are generated for it. Register `apiModel` in the same group as `mcpHost`, and make the hand-written body of a composite that gains `output:` return the model. A composite without `output:` is unchanged.
+
+- **Lists are cut at `maxItems`, and the result says so.** Give every list in the output a `maxItems` (`MCP_OUTPUT_LIST_UNBOUNDED` warns otherwise). A list over its limit is cut; the summary gains a clause such as `Truncated: gaps: 50 of 212.`, and both `_meta["dev.specfuse/truncated"]` and `structuredContent.truncated` carry `path`, `returned` and `total`. `truncated` is therefore a reserved top-level name in the output model.
+- **Identifiers it returns count as produced**, so another tool's required `xId` that the output returns no longer raises `MCP_INPUT_NOT_PRODUCIBLE`.
+- **The read policy does not filter it.** A declared output, like an operation tool answering with an application read model, is returned whole: `aiAccess.readableProperties` does not project it. Keep fields the read policy excludes out of the model itself; `validate` warns `MCP_RESULT_UNREADABLE_FIELD` on a name match. Runtime filtering is planned (`clabonte/generator#3677`).
+
+**A preview says it is a preview (`0.28.0`, C#).** A successful preview's summary opens with `Preview only, nothing was saved.` and its `_meta` carries `dev.specfuse/preview: true`. Before, the result was the entity as the write would leave it, with nothing marking it unsaved.
+
+**Known gap at `0.28.0`: a tool backed by an application read model returns no data.** It calls the service and answers `"<tool> succeeded."` with no content (`clabonte/generator#3677`, planned for `0.29.0`). Until then, a composite that declares `output:` can return the data, through a model that leaves out every field the read policy excludes.
 
 **`confirmation: server` (`0.27.0`)** keeps a tool for the server's own confirmation question. It implies `requiresConfirmation`, and a preview tool may not declare it. It matters once a host trusts a named OAuth client's own approval prompt as the confirmation (`SpecfuseMcpOptions.TrustedApprovalClients`, empty by default): such a client is refused a `confirmation: server` tool with `confirmation_server_only`. Declare it on every destructive or platform-wide write; `validate` warns `MCP_CLIENT_TRUST_UNMARKED` on one that lacks it. The effects file moves to `schemaVersion: 2` and the runtime reads only version 2, so regenerate the effects files and the runtime together.
 
@@ -233,11 +243,15 @@ tools:
 | `MCP_SOURCE_UNRESOLVED` and the other reference codes | A manifest reference names nothing |
 | `MCP_VERB_NOT_PERMITTED` and the other permission codes | A tool does more than the touched entities' `aiAccess` allows |
 | `MCP_OPERATION_CLOSURE_NOT_READABLE` | A tool's response reaches an entity whose `aiAccess` does not grant `read`. Grant `read` on that entity on its own merits, or narrow `fieldSet` / `responseFields` |
-| `MCP_INPUT_NOT_PRODUCIBLE` | A required input that no tool on the server produces and the caller cannot supply. From `0.27.0` it also judges a composite's declared `inputs:`: a required identifier-like entry (name ending in `Id`, or `format: uuid`) that no other tool returns and no tenant key supplies. Make it `required: false` or add a tool that returns it |
+| `MCP_INPUT_NOT_PRODUCIBLE` | A required input that no tool on the server produces and the caller cannot supply. From `0.27.0` it also judges a composite's declared `inputs:`: a required identifier-like entry (name ending in `Id`, or `format: uuid`) that no other tool returns and no tenant key supplies. Make it `required: false` or add a tool that returns it. From `0.28.0` an identifier a composite's declared `output:` returns counts as produced |
 | `MCP_COMPOSITE_NO_TENANT_ANCHOR` (`0.27.0`) | A composite none of whose members has all its ids supplied, so no member can anchor the tenant check |
 | `MCP_HOST_WITHOUT_MANIFESTS` (`0.27.0`) | A group registers `mcpHost` and `mcpManifests` is unset or names a directory with no `*.mcp.yaml`. The host would generate with no tools |
 | `MCP_READ_TOOL_NO_RESULT` (`0.27.0`) | A non-list read tool whose operation answers with a bare value and no model, so it would return no structured content. Back it with an operation that returns the data |
 | `MCP_CLIENT_TRUST_UNMARKED` (WARNING, `0.27.0`) | A destructive or platform-wide write tool without `confirmation: server` |
+| `MCP_OUTPUT_NOT_COMPOSITE`, `MCP_OUTPUT_SCHEMA_UNRESOLVED`, `MCP_OUTPUT_NO_API_MODEL` (`0.28.0`) | `output:` on a tool that is not a composite, naming no schema, or naming one that is not an API model. A composite with `output:` no longer raises `MCP_OUTPUT_FIELD_SET_UNBOUNDED` |
+| `MCP_OUTPUT_RESERVED_PROPERTY` (`0.28.0`) | A declared output with a top-level property named `truncated` |
+| `MCP_OUTPUT_LIST_UNBOUNDED` (WARNING, `0.28.0`) | A list in a declared output with no `maxItems` |
+| `MCP_RESULT_UNREADABLE_FIELD` (WARNING, `0.28.0`) | A tool whose result is returned whole (an application read model, or a declared `output:`) carries, at any depth, a member named like a property an entity in the tool's closure keeps unreadable. A name match is a signal, not proof; the field reaches the model until the read model drops it |
 | `MCP_ADVERTISED_SIZE` (SUGGESTION) | The server's size in tokens, one finding per server. **`generate --fail-on-findings=suggestion` therefore fails every project with a manifest**: use `warning` |
 | `MCP_ADVERTISED_SIZE_EXCEEDED` (WARNING) | The measured size is over `tokenBudget` |
 
