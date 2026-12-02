@@ -24,6 +24,63 @@ Newest first. An entry is **pending** until the kit release that pins it is publ
 | **Tracked issues** | you were waiting on a fix |
 | **Kit changes** | you want to know what moved in the handbooks, rules and tooling |
 
+## 0.28.0
+
+**Status: pending.** Pinned by kit `v0.36.0` (jar sha256 `b00d3043…1250a40e`; full record in [`compatibility.md`](https://github.com/specfuse/authoring/blob/main/compatibility.md) §64). Generator release date: 2026-12-02.
+
+### Before you regenerate
+
+**Spec authors.** No new ERROR fires on a spec that does not use the new MCP `output:` key. Two behaviour changes can move generated code:
+
+- **A property named `<entity>Id` binds by name only when its type matches the entity's key.** A plain `string` `gadgetId` beside a uuid-keyed `Gadget` is now a column of its declared length, not a foreign key. Declare `x-references` to keep it a reference (`Vendor_Extensions.md` §1.7).
+- **New WARNING `MCP_RESULT_UNREADABLE_FIELD`:** a tool whose result is returned whole carries a member named like a field the read policy excludes (`Project_File.md` §1.5).
+
+**API clients (C#)**
+
+- **An echoed `****` keeps the stored value.** A PUT or PATCH carrying the fill of a whole-value mask (`masking: { first: 0, last: 0 }`) no longer overwrites the field; `****` itself is no longer storable through it. The `pattern: '^(?!\*{4}$).*$'` guard the kit recommended can go (`Vendor_Extensions.md` §1.5).
+- **Value objects no longer send `isEmpty` / `isFrozen`** in responses.
+- **A uuid query array declared `style: form, explode: false` binds `?ids=a,b`** and answers 400 naming the parameter on an item that is not a uuid.
+- **MCP:** a successful preview's summary opens with `Preview only, nothing was saved.` and carries `_meta["dev.specfuse/preview"] = true`.
+
+**C# component repos.** [`csharp-component-guide.md`](csharp-component-guide.md) §9.6 has the list. No migration. The notable items:
+
+- **`TestParentScope`:** have `CreateHttpClient` read `TestParentScope.IdOf(...)` so spare-parent create tests stop answering 403 (§4). Opt-in.
+- **`DeclaredEnumResponseConformanceTests`** is generated under `authMatrixTest`, and the hand-off to stacked exception filters now follows MVC's rule.
+- **Many compile fixes** (CS0118, CS9035, CS0219, CS1002, CS1503, CS0664, CS0246, and the MCP conformance suite on multi-service servers). Re-run `apply-gen-patches.sh` and retire each patch that reports `already present`.
+- **`TestSeed` rows all name the seeded tenant;** required enum query parameters get a real value.
+
+**Python components.** A `type: number` value keeps every digit on the wire through `model_dump_json`. Regenerate; nothing to edit.
+
+**Dart/Flutter apps.** An optional form field with `pattern`, `minLength` or `maxLength` accepts an empty value. Regenerate.
+
+**Scenario docs.** An apostrophe renders as `'`, not `&#39;`. Regenerate the docs.
+
+### Known issues
+
+- **A `draft` Arazzo scenario still gets its test, with no `Skip` (`clabonte/generator#3613`).** Measured on this jar; see `Arazzo_Handbook.md` §10.2.
+- **An MCP tool backed by an application read model returns no data (`#3677`),** planned for `0.29.0`.
+- **Chain-owned events carry no tenant header (`#3295`).** Unchanged; see `AsyncAPI_Handbook.md`.
+- **Under `encryption.keyScope: tenant`, a field two or more `belongsTo` hops below the tenant cannot be encrypted (`#3372`).** Unchanged; see `Project_File.md` §15.
+
+### New in the spec
+
+- **Arazzo:** a date token as a workflow input `default` is resolved when the C# scenario test runs (`Arazzo_Handbook.md` §8.4).
+- **MCP manifests:** a composite declares its result with `output: { $ref: ... }`; lists in it are cut at `maxItems` and the result says so. New findings `MCP_OUTPUT_NOT_COMPOSITE`, `MCP_OUTPUT_SCHEMA_UNRESOLVED`, `MCP_OUTPUT_NO_API_MODEL`, `MCP_OUTPUT_RESERVED_PROPERTY`, and the WARNING `MCP_OUTPUT_LIST_UNBOUNDED` (`Project_File.md` §1.5).
+
+The vendor-extension vocabulary is unchanged. The MCP manifest vocabulary gains `output`.
+
+### Tracked issues
+
+Fixed: `clabonte/generator#3614` (`@now` workflow-input default) and `#3617` (whole-value mask echo), both from the 2026-12-01 consumer handoffs, plus `#3509` and `#3626`. Still open: `#3295`, `#3372`, `#3613`, `#3615`, `#3616`, `#3618`, `#3619`, `#3677`.
+
+### Kit changes
+
+- `Arazzo_Handbook.md` §8.4: the workflow-input default workaround is retired; §10.2 re-measured.
+- `Vendor_Extensions.md` §1.5 and `API_Handbook.md` §1.4.1: the whole-value mask echo is kept by the server; the `pattern` guard is optional. §1.7: name binding needs a matching key type.
+- `Project_File.md` §1.5: composite `output:`, truncation, preview marking, the new findings and the read-model gap.
+- `csharp-component-guide.md`: `TestParentScope` (§4) and the 0.28 upgrade (§9.6).
+- `AsyncAPI_Handbook.md`: the chain and legacy-header notes carried to this pin.
+
 ## 0.27.0
 
 **Status: published.** Pinned by kit `v0.35.0` (released 2026-12-01) (jar sha256 `2ac2fce2…810d84eb7`; full record in [`compatibility.md`](https://github.com/specfuse/authoring/blob/main/compatibility.md) §63). Generator release date: 2026-12-01.

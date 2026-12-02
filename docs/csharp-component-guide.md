@@ -238,6 +238,8 @@ From generator 0.22.0, also call `TestSeed.SeedSpareParents(context)` from `Ensu
 
 **Fixed in generator 0.26.0.** Through 0.25.0, on a relational provider the call could fail the whole seed, because a spare repeated its builder's values and hit a unique index on the parent itself (`clabonte/generator#3366`), and a create test naming `TestSeed.Spare<Parent>Id` could answer 403 for a tenant-scoped role whose token did not reach the spare (`clabonte/generator#3365`). From 0.26.0 each spare keeps its own `uniqueBy` tuples distinct, the creates keep their route on the seeded parent, and the spare set follows the spec's tuples. Regenerate the test project, then drop any parents you pre-added as a workaround and any 403 rows you baselined as known failures.
 
+**From generator 0.28.0, `CreateHttpClient` can read the spare parent a test acts under** (`clabonte/generator#3509`). A create whose `uniqueBy` tuple holds only its owner key (one `TipPolicy` per restaurant) still runs under `TestSeed.Spare<Parent>Id`, and a token scoped to the seeded parent is refused with 403 before the create runs, whatever you seed. Each such test now opens `using var spareRestaurantScope = TestParentScope.Use("Restaurant", TestSeed.SpareRestaurantId);` before it creates its client. `TestParentScope` is a generated supporting file of `apiFunctionalTest`. Opt-in: have `CreateHttpClient` read `TestParentScope.IdOf("Restaurant")` (null outside a scope) and name that parent in the token it issues. A base that does not read it behaves as before, and those rows stay red.
+
 Also from 0.22.0, the generated service unit tests assert what each emitted event carries and the exact set of events an update emits, including `x-trigger-when` transitions. A red service test after a regen means the service emits something other than what the spec implies, not a flaky test: fix the service, there is no opt-out. Events now carry the acting user: generated controllers and worker handler bases enter `EventActorScope`, so `EventEnvelope.UserId` is filled. Hand-written code that emits on behalf of a user outside those entry points (a hand-written endpoint, a hub, a background service) wraps the work in `using var _ = EventActorScope.Enter(userId);` with the domain user id.
 
 ## 5. Extending generated code
@@ -525,6 +527,21 @@ What hand-written code and tests can see:
 - **A token must name its user** in `sub`, `nameidentifier` or `upn`, or `/mcp` answers `401`. Map another claim to one of those at authentication.
 - **Writes reach the service.** The MCP caller context carries `If-Match: *` through `CallerContext.ServerSetsPrecondition`, so concurrency gates no longer refuse every MCP write; REST still refuses `If-Match: *` from an ordinary caller. Events a tool's write emits now name the caller. `McpCallerContextFactory.Create` gains a required `bool writes`.
 - **A refusal carries its code** in `_meta` under `dev.specfuse/errorCode`, and a structured success adds a second text block holding the JSON. A client or test expecting exactly one content block must change.
+
+### 9.6 Upgrading to generator 0.28
+
+No migration. What hand-written code and tests can see:
+
+- **Spare-parent tokens.** Read `TestParentScope.IdOf(...)` in `CreateHttpClient` to turn the remaining 403 rows of spare-parent create tests green (§4).
+- **A new generated unit test, `DeclaredEnumResponseConformanceTests`**, under `authMatrixTest`. It pins how `DeclaredEnumResponseAttribute` hands a refused response to the host's exception filters: each filter runs only while the exception is set and not handled, as MVC does. A host with stacked exception filters may now send a different error body than before, the one MVC would send.
+- **A property named `<Entity>Id` whose type is not that entity's key type is a plain column** (`Vendor_Extensions.md` §1.7). A `string` `gadgetId` beside a uuid-keyed `Gadget` loses its `Guid` type, navigation, foreign key and write-guard lookup, and regains its `HasMaxLength`. Check the migration: it should alter the column, not drop it.
+- **An echoed `****` no longer overwrites a whole-value masked string** on PUT or PATCH (`Vendor_Extensions.md` §1.5). A `pattern: '^(?!\*{4}$).*$'` guard on such a field can go.
+- **Value objects stop writing `isEmpty` / `isFrozen`** into responses (`[JsonIgnore]`). A `DefaultJsonTypeInfoResolver` modifier that stripped them can go.
+- **List search on a searchable enum works on the EF Core InMemory provider** through the new `EnumSearch` class, and matches case-insensitively on SQLite too. A searchable string array still fails on InMemory.
+- **Compile fixes you may have patched around:** an entity named `Application` (CS0118), a no-op update test over a `required` update member (CS9035), an unread `emitted` flag (CS0219), an Arazzo payload key that is a C# keyword (CS1002; drop any `<Compile Remove>`), a `style: form, explode: false` uuid query array (CS1503; drop a patched `QueryList.g.cs` or custom binder), a fractional `example` on a `decimal` (CS0664), MCP tools over an API-model request body (CS0246) and the MCP conformance suite on multi-service servers. Re-run `scripts/apply-gen-patches.sh` and retire each patch that reports `already present` (§9.1).
+- **`TestSeed` rows carrying the tenant key all name the seeded tenant.** A seeding hook that re-tenanted rows by hand can go.
+- **Functional tests send a real value for a required enum query parameter or header**, and a scenario test whose workflow input defaults to a date token resolves it at run time (`Arazzo_Handbook.md` §8.4).
+- **MCP:** a successful preview's summary opens with `Preview only, nothing was saved.`; composites may declare `output:` (`Project_File.md` §1.5). A tool backed by an application read model still returns no data.
 
 ## 10. The audit checklist
 

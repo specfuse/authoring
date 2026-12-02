@@ -925,7 +925,7 @@ Date tokens are resolved in a restricted set of fields only. Tokens appearing an
 
 **Allowed locations:**
 - `x-setup.inputs.*` values
-- Workflow `inputs.*` default values. **Not resolved by the generated C# scenario test through generator `0.27.0`:** the default becomes `[InlineData("@now")]` and the step sends the raw string. Put the token in each step's `requestBody.payload` instead, where it does resolve; two steps then send slightly different instants
+- Workflow `inputs.*` default values. **Resolved by the generated C# scenario test from generator `0.28.0`:** a `string` input whose default is a date token leaves the `[Theory]` signature and becomes a local computed when the test runs (ISO-8601 round-trip for an instant, `yyyy-MM-dd` for a day-granular token), and a workflow whose inputs are all tokens becomes a `[Fact]`. Through `0.27.0` the default became `[InlineData("@now")]` and the step sent the raw string; a scenario that moved the token into each step's `requestBody.payload` to work around that can move it back
 - Step `requestBody.payload.*` values
 - Step `parameters.*` values (inside the payload, not in path expressions)
 
@@ -997,7 +997,7 @@ See Section 4.2 for the full schema.
 
 ### 10.2 Lifecycle
 
-1. **`draft`** -- scenario is under development. **The generator does not act on it**: measured at generator `0.27.0`, a `draft` scenario still gets its `scenarioFunctionalTest` class, with no `Skip`, and the scenario documentation still renders it. So a scenario whose steps cannot pass yet cannot be landed for documentation only; keep it on a branch, or keep it out of the folder `arazzoSpecifications` names
+1. **`draft`** -- scenario is under development. **The generator does not act on it**: measured at generator `0.28.0`, a `draft` scenario still gets its `scenarioFunctionalTest` class, with no `Skip`, and the scenario documentation still renders it. So a scenario whose steps cannot pass yet cannot be landed for documentation only; keep it on a branch, or keep it out of the folder `arazzoSpecifications` names (`clabonte/generator#3613`)
 2. **`stable`** -- scenario is in production; changes follow evolution rules
 3. **`deprecated`** -- scenario is being phased out; `deprecatedAt` and `replacedBy` are required; `removalDate` is optional
 
