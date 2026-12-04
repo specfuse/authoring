@@ -582,7 +582,7 @@ table.surf th { font-size: 12px; color: var(--muted); text-transform: uppercase;
       "to": "ready",
       "by": "ideation-shape",
       "label": "4/4 ready",
-      "cond": "All four readiness items genuinely checked and no [blocking] unknown left. The skill then offers ideation-publish.",
+      "cond": "All four readiness items genuinely checked and no [blocking] unknown left; when the project scores (docs/product/scoring/criteria.md), a complete scores estimate too. The skill then offers ideation-publish.",
       "writes": "Dossier and row state",
       "degrades": "Overlap with already-minted initiatives is not checked."
      },
@@ -940,10 +940,10 @@ table.surf th { font-size: 12px; color: var(--muted); text-transform: uppercase;
   },
 
   "standalone": [
-    ["ideation-capture", "works", "Writes only to this repo."],
-    ["ideation-shape", "degrades", "Shapes from the backlog alone; overlap with minted work is not checked and the report says so."],
+    ["ideation-capture", "works", "Writes only to this repo. Any kebab-case track and theme is accepted, and the result says membership was not checked."],
+    ["ideation-shape", "degrades", "Shapes from the backlog alone; overlap with minted work and track/theme membership are not checked and the report says so."],
     ["ideation-publish", "works", "Needs github.ideas.repo in config.yml, not the orchestrator."],
-    ["ideation-groom", "degrades", "Every class is graded except overtaken, reported as not assessed. It keeps listing ready ideas as ready to mint."],
+    ["ideation-groom", "degrades", "Every class is graded except overtaken and undeclared theme/track, reported as not assessed. It keeps listing ready ideas as ready to mint, and ranking still runs."],
     ["initiative-intake", "unavailable", "Writes the registry entry in the orchestration repo and mints the INIT- from it."],
     ["spec-drafting", "unavailable", "Works inside a minted INIT- and updates its registry entry. Use the design skills and the handbooks instead."],
     ["spec-validation", "unavailable", "Owns the registry's drafting → validating → planning transitions. Use validate, validate-async and validate-scenarios instead."],
@@ -1524,9 +1524,9 @@ table.surf th { font-size: 12px; color: var(--muted); text-transform: uppercase;
 
   "skills": {
     "ideation-capture": "Capture an idea: an index row and a stub dossier at idea.",
-    "ideation-shape": "Shape an idea through the readiness checklist to ready; record bundling.",
+    "ideation-shape": "Shape an idea through the readiness checklist to ready; record bundling and the score estimate.",
     "ideation-publish": "Open a GitHub issue for a shaped idea, opt-in per idea.",
-    "ideation-groom": "Triage the whole backlog: ready to mint, stale, duplicates, drift.",
+    "ideation-groom": "Triage the whole backlog: ready to mint, stale, duplicates, drift; the ranking by track and theme.",
     "initiative-intake": "Mint the INIT- id and write the registry entry in the orchestration repo.",
     "spec-drafting": "Draft an initiative's specs in conversation, in three phases.",
     "spec-validation": "Validate an initiative's specs and own drafting → validating → planning.",
@@ -1568,6 +1568,7 @@ table.surf th { font-size: 12px; color: var(--muted); text-transform: uppercase;
       ["An idea needs thinking through before anyone writes specs", "ideation-shape"],
       ["I want a shaped idea on a GitHub board", "ideation-publish"],
       ["I want to review the whole backlog", "ideation-groom"],
+      ["I want to see what to work on next quarter, by theme", "ideation-groom"],
       ["Specs are done and we're implementing, or it's a small initiative to start now", "initiative-intake"],
       ["I'm drafting a minted initiative's specs with the specs agent", "spec-drafting"],
       ["A minted initiative's specs need validating before planning", "spec-validation"]
