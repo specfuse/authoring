@@ -4,6 +4,16 @@ slug: <kebab-slug>
 state: idea          # idea | shaping | ready | specified | minted | delivered | parked | dropped
 target_repos: []     # owner/repo guesses; must be non-empty to reach `ready`
 autonomy_guess: review   # auto | review | supervised — becomes intake's autonomy_default
+track: null          # optional: one id from the orchestration repo's project/tracks.yml
+theme: null          # optional: one kebab-case subject, from project/themes.yml when declared
+# scores:            # absent until estimated; ideation-shape fills it against
+#   ci: 7            #   docs/product/scoring/criteria.md before `ready`.
+#   bv: 6            #   Each criterion is an integer 1-10: ci customer impact,
+#   tf: 8            #   bv business value, tf strategic fit (higher is better);
+#   coi: 4           #   coi cost of implementation, r risk (higher is worse).
+#   r: 3
+#   criteria_revision: 1   # the criteria.md `revision` this estimate was made under
+#   estimated: YYYY-MM-DD
 bundles: []          # IDEA-NNN ids folded INTO this one (this is the lead); else empty
 bundled_into: null   # set on a follower: the lead IDEA-NNN this folds into
 graduated_to: null   # set when a loop feature starts authoring the specs: FEAT-YYYY-NNNN
@@ -105,4 +115,6 @@ Keep it in intake's own input shape so the handoff is mechanical:>
 
 <Dated shaping decisions, newest last, so the reasoning is auditable when this is
 minted weeks later. e.g. `2026-06-07 — folded IDEA-004 in; both are one rostering
-surface.`>
+surface.` A re-estimate of `scores` once this
+idea is in `shaping` or later gets a line here with the reason, e.g.
+`2026-07-02 — re-estimated COI 4 → 7: needs the supplier repo too.`>

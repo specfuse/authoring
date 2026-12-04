@@ -31,6 +31,13 @@ jobs:
           python -m pip install --upgrade pip build
           python -m build --wheel --outdir dist
 
+      # Unit tests for the kit's Python code: today the backlog `rank` command
+      # (formula bounds, half-up rounding, tie order, deterministic output).
+      - name: Unit tests
+        run: |
+          python -m pip install --quiet pytest PyYAML
+          python -m pytest -q
+
       # docs/flows.html ships into every project; a kit change that would make
       # it describe skills, states, layers or upgrade rules that no longer
       # exist must fail here, not in a user's browser.

@@ -23,9 +23,13 @@ dossier to `ready`), `ideation-groom` (periodic triage). The orchestrator's
 `features/INIT-*.md` registries and `roadmap.md` are downstream and never read
 this file — the seam is the human running intake on a `ready` (or bundled) item.
 
-| Idea     | Title    | State | Repos     | Dossier | INIT |
-|----------|----------|-------|-----------|---------|------|
-| IDEA-001 | <title>  | idea  | <repos?>  | [`backlog/IDEA-001-<slug>.md`](backlog/IDEA-001-<slug>.md) | — |
+| Idea     | Title    | State | Track | Theme | Repos     | Dossier | INIT |
+|----------|----------|-------|-------|-------|-----------|---------|------|
+| IDEA-001 | <title>  | idea  | —     | —     | <repos?>  | [`backlog/IDEA-001-<slug>.md`](backlog/IDEA-001-<slug>.md) | — |
+
+Track and Theme mirror the dossier's `track` and `theme` (`—` when unset). The
+score is not kept here: it depends on the quarter's weights, so
+`specfuse authoring rank` renders it into `BACKLOG_RANKED.md` next to this file.
 
 State: `idea` → `shaping` → `ready` → `specified` → `minted` (or `delivered` /
 `parked` / `dropped`). `ready` means the dossier's readiness checklist is fully
@@ -84,3 +88,12 @@ in the dossier.>
   draft specs inside the `INIT-` — stays legal and stays right where the specs
   are small relative to the implementation. What is never right is dispatching
   implementation against specs that do not exist.
+- **Track, theme and score are optional.** `track` is one of the project's
+  tracks (`project/tracks.yml` in the orchestration repo); `theme` is one
+  project-defined subject (`project/themes.yml`), one per idea — cross-subject
+  links go in the dossier's "Related ideas" section. Neither is a scoring input.
+  The score comes from the dossier's `scores` estimate, judged against
+  `scoring/criteria.md`, and the active quarter's weights in
+  `scoring/priorities/YYYY-QN.yml`. `specfuse authoring rank` writes the result
+  to `BACKLOG_RANKED.md`; never edit that file by hand. Starter files for both
+  ship in `.specfuse/authoring/templates/`.

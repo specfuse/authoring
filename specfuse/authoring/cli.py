@@ -45,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
     prog = _prog()
     parser = argparse.ArgumentParser(
         prog=prog,
-        description="Bootstrap Specfuse projects and run the spec->code generator.",
+        description="Bootstrap Specfuse projects, run the spec->code generator, and rank the initiative backlog.",
     )
     parser.add_argument("--version", action="version", version=f"{prog} {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -86,6 +86,19 @@ def main(argv: list[str] | None = None) -> int:
     p_comp.add_argument("--no-generate", action="store_true", help="Seed only; don't run generate.sh.")
     p_comp.add_argument("-n", "--dry-run", action="store_true", help="Report what would be created.")
 
+    p_rank = sub.add_parser(
+        "rank",
+        help="Score the initiative backlog and write docs/product/BACKLOG_RANKED.md.",
+    )
+    p_rank.add_argument(
+        "project", type=Path, nargs="?", default=Path("."),
+        help="Product-specs repo root (default: the current directory).",
+    )
+    p_rank.add_argument(
+        "--check", action="store_true",
+        help="Write nothing; exit 1 when BACKLOG_RANKED.md is out of date.",
+    )
+
     p_gen = sub.add_parser(
         "generate",
         help="Run the pinned generator (downloads/verifies the jar on demand).",
@@ -113,6 +126,9 @@ def main(argv: list[str] | None = None) -> int:
             ns.language, ns.directory, project_file=ns.project, namespace=ns.namespace,
             group_prefix=ns.group_prefix, generate=not ns.no_generate, dry_run=ns.dry_run,
         )
+    if ns.command == "rank":
+        from . import rank
+        return rank.run(ns.project, check=ns.check)
     if ns.command == "generate":
         from . import generator
         return generator.generate(ns.args)
