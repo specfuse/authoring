@@ -81,7 +81,7 @@ Out of scope:
 1. `docs/product/INITIATIVE_BACKLOG.md` (index) + `docs/product/backlog/*.md` (dossiers).
 2. Orchestrator `roadmap.md` + `features/INIT-*.md` (read-only, for overtaken/dupe checks).
 3. `docs/product/scoring/criteria.md` (`revision:`) and `docs/product/scoring/priorities/`
-   — whether the project scores, and under which revision and quarter.
+   — whether the project scores, and under which revision and period.
 4. `<orchestrator>/project/tracks.yml` and `themes.yml` (read-only, for the membership
    check). `<orchestrator>` resolves as in `prepare-handoff` §"Resolving the
    orchestration repo"; absent files accept any kebab-case value.
@@ -109,7 +109,7 @@ assessed* in the same way, and the report says so.
 ### 2. Rank
 
 Skip this step, saying so in one line, when the project has no
-`docs/product/scoring/priorities/YYYY-QN.yml` (it does not rank its backlog yet).
+priorities file under `docs/product/scoring/priorities/` (it does not rank its backlog yet).
 
 Otherwise run `specfuse authoring rank`. It reads only the dossiers and the scoring
 files and is deterministic, so this is a refresh, not a decision: report whether
@@ -121,7 +121,7 @@ rank order with its score; ideas without a track or theme form their own group
 last (`— no track —`, `— no theme —`). The ranks stay global: a group shows where its
 ideas sit in the whole backlog, not a re-ranking within the group. Below the groups,
 list the file's "Not scored" section. Name the period and the weights from the
-file's header, so a reader knows which quarter's priorities produced the order.
+file's header, so a reader knows which period's priorities produced the order.
 
 Themes are a lens, not an input: never reorder a group to favor a theme.
 

@@ -204,7 +204,7 @@ scores:
 Copy `track`, `theme` and `scores` from the dossier: the **lead** dossier for a bundle, since
 followers carry none (`ideation-shape` §5). The registry keeps the estimate the initiative was
 minted on; nothing in the authoring plane updates it afterwards, and the score itself is never
-stored, because it depends on the quarter's weights (`specfuse authoring rank` renders it).
+stored, because it depends on the active period's weights (`specfuse authoring rank` renders it).
 
 - **Copy, never compute or default.** Each field is copied as the dossier has it, or left out.
   Do not ask the human for a missing estimate here: a `ready` idea without one is

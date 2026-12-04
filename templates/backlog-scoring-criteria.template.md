@@ -14,10 +14,10 @@ revision: 1          # bump on any change to a meaning, an anchor or a COI bucke
 > by the kit's decision (`docs/decision-backlog-themes-and-scoring.md` in
 > specfuse/authoring) and is not edited here. This file holds only what is
 > project-specific: meanings, anchors and COI buckets. Weights live in
-> `priorities/YYYY-QN.yml`, one file per quarter.
+> `priorities/<period>.yml`, a new file whenever they change.
 
 Each criterion gets one integer from 1 to 10. Score the idea as it is shaped
-today; re-estimate when the shape changes, not when the quarter does.
+today; re-estimate when the shape changes, not when the weights do.
 
 ## CI — Customer impact (higher is better)
 
@@ -44,7 +44,7 @@ won.>
 ## TF — Strategic fit (higher is better)
 
 <How the idea lines up with the product's direction, independent of the
-quarter's objective (the quarter's focus is expressed through the weights).>
+period's objective (the period's focus is expressed through the weights).>
 
 | Score | Looks like |
 |---|---|

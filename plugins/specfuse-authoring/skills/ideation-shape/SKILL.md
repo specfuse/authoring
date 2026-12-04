@@ -60,7 +60,7 @@ Out of scope:
 - **Writing the criteria or the weights** — `criteria.md` and
   `scoring/priorities/*.yml` are the product owner's. This skill reads them and
   never edits them to make an estimate fit.
-- **Computing or storing the score** — the score depends on the quarter's weights;
+- **Computing or storing the score** — the score depends on the active period's weights;
   `specfuse authoring rank` renders it. The dossier keeps only the five estimates.
 
 ## Inputs

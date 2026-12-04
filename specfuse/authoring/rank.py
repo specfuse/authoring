@@ -2,8 +2,8 @@
 
 Implements the scoring model of docs/decision-backlog-themes-and-scoring.md
 (specfuse/authoring#214, #215). Each backlog dossier may carry a `scores`
-estimate (five criteria, integers 1-10); the active quarter's priorities file
-supplies five weights. The score is
+estimate (five criteria, integers 1-10); the active priorities file supplies
+five weights. The score is
 
     raw   = WCI·CI + WBV·BV + WTF·TF − WCOI·COI − WR·R
     min   = (WCI + WBV + WTF)·1  − (WCOI + WR)·10
@@ -16,6 +16,12 @@ added or removed. max − min is 9·ΣW, positive whenever one weight is.
 The output is deterministic: the same dossiers, criteria and priorities give
 the same bytes. Nothing in it comes from the clock; the header's "as of" date
 is the latest estimate among the ranked ideas.
+
+Priorities files are named for the date they take effect, at whatever cadence
+the project plans: a quarter (2027-Q1), a month (2027-03), an ISO week
+(2027-W05) or a day (2027-03-17). The active file is the one with the latest
+start date, so a project can change cadence without renaming anything. It is
+not "the latest up to today": that would read the clock.
 """
 
 from __future__ import annotations
@@ -44,7 +50,11 @@ CRITERIA_FILE = SCORING_DIR / "criteria.md"
 PRIORITIES_DIR = SCORING_DIR / "priorities"
 OUTPUT_FILE = PRODUCT_DIR / "BACKLOG_RANKED.md"
 
-_PERIOD = re.compile(r"^(\d{4})-Q([1-4])$")
+_QUARTER = re.compile(r"^(\d{4})-Q(\d)$")
+_MONTH = re.compile(r"^(\d{4})-(\d{2})$")
+_WEEK = re.compile(r"^(\d{4})-W(\d{2})$")
+_DAY = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+PERIOD_FORMATS = "YYYY-QN, YYYY-MM, YYYY-Www or YYYY-MM-DD"
 _FRONTMATTER = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
 _IDEA_FILE = re.compile(r"^IDEA-\d+.*\.md$")
 _ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -86,6 +96,7 @@ def score(scores: dict[str, int], weights: dict[str, Fraction]) -> int:
 @dataclass(frozen=True)
 class Priorities:
     period: str
+    start: _dt.date
     path: Path
     objective: str
     weights: dict[str, Fraction]
@@ -114,16 +125,59 @@ def _weight(value: object, key: str, where: Path) -> Fraction:
     return w
 
 
+def period_start(name: str) -> _dt.date | None:
+    """The date a priorities file named `name` (without .yml) takes effect.
+
+    None when the name is not one of the period formats. Raises ValueError for
+    a name in a period format that is not a real period (2027-Q5, 2027-13,
+    2027-W53 in a 52-week year, 2027-02-30).
+    """
+    if m := _QUARTER.match(name):
+        year, quarter = int(m[1]), int(m[2])
+        if not 1 <= quarter <= 4:
+            raise ValueError(f"quarter {quarter} is not 1-4")
+        return _dt.date(year, 3 * (quarter - 1) + 1, 1)
+    if m := _MONTH.match(name):
+        return _dt.date(int(m[1]), int(m[2]), 1)
+    if m := _WEEK.match(name):
+        return _dt.date.fromisocalendar(int(m[1]), int(m[2]), 1)
+    if _DAY.match(name):
+        return _dt.date.fromisoformat(name)
+    return None
+
+
 def load_priorities(root: Path) -> Priorities:
-    """The active priorities file: the latest YYYY-QN.yml by name."""
+    """The active priorities file: the one with the latest start date.
+
+    Every `*.yml` in the folder must be named for a period. A file that is not
+    would otherwise be ignored without a word, and a project that named its
+    monthly weights differently would keep ranking on old ones. Two files that
+    start on the same day (2027-Q1 and 2027-01) are ambiguous and refused.
+    """
     folder = root / PRIORITIES_DIR
-    files = sorted(p for p in folder.glob("*.yml") if _PERIOD.match(p.stem)) if folder.is_dir() else []
-    if not files:
+    dated: list[tuple[_dt.date, Path]] = []
+    for path in sorted(folder.glob("*.yml")) if folder.is_dir() else []:
+        where = path.relative_to(root)
+        try:
+            start = period_start(path.stem)
+        except ValueError as exc:
+            raise RankError(f"{where}: not a real period ({exc})") from None
+        if start is None:
+            raise RankError(f"{where}: name is not a period; use {PERIOD_FORMATS}")
+        dated.append((start, path))
+    if not dated:
         raise RankError(
-            f"no priorities file: expected {PRIORITIES_DIR}/YYYY-QN.yml "
+            f"no priorities file: expected {PRIORITIES_DIR}/<period>.yml, named {PERIOD_FORMATS} "
             "(starter: .specfuse/authoring/templates/backlog-scoring-priorities.template.yml)"
         )
-    path = files[-1]
+    dated.sort()
+    for (a_start, a), (b_start, b) in zip(dated, dated[1:]):
+        if a_start == b_start:
+            raise RankError(
+                f"{a.relative_to(root)} and {b.relative_to(root)} both take effect on "
+                f"{a_start.isoformat()}; keep one"
+            )
+    start, path = dated[-1]
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except yaml.YAMLError as exc:
@@ -144,6 +198,7 @@ def load_priorities(root: Path) -> Priorities:
     objective = data.get("objective")
     return Priorities(
         period=path.stem,
+        start=start,
         path=path,
         objective=str(objective).strip() if objective is not None else "",
         weights=weights,
@@ -330,7 +385,7 @@ def render(
         "",
         "# Ranked initiative backlog",
         "",
-        f"- **Period:** {priorities.period} ([`{prio_rel}`]({prio_rel}))",
+        f"- **Period:** {priorities.period}, from {priorities.start.isoformat()} ([`{prio_rel}`]({prio_rel}))",
         f"- **Objective:** {priorities.objective or '—'}",
         f"- **Weights:** {weights}",
         f"- **Criteria revision:** {criteria_revision if criteria_revision is not None else '— (no scoring/criteria.md)'}",

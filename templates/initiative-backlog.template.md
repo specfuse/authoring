@@ -28,7 +28,7 @@ this file — the seam is the human running intake on a `ready` (or bundled) ite
 | IDEA-001 | <title>  | idea  | —     | —     | <repos?>  | [`backlog/IDEA-001-<slug>.md`](backlog/IDEA-001-<slug>.md) | — |
 
 Track and Theme mirror the dossier's `track` and `theme` (`—` when unset). The
-score is not kept here: it depends on the quarter's weights, so
+score is not kept here: it depends on the active period's weights, so
 `specfuse authoring rank` renders it into `BACKLOG_RANKED.md` next to this file.
 
 State: `idea` → `shaping` → `ready` → `specified` → `minted` (or `delivered` /
@@ -93,7 +93,7 @@ in the dossier.>
   project-defined subject (`project/themes.yml`), one per idea — cross-subject
   links go in the dossier's "Related ideas" section. Neither is a scoring input.
   The score comes from the dossier's `scores` estimate, judged against
-  `scoring/criteria.md`, and the active quarter's weights in
-  `scoring/priorities/YYYY-QN.yml`. `specfuse authoring rank` writes the result
+  `scoring/criteria.md`, and the active period's weights in
+  `scoring/priorities/<period>.yml` (a quarter, month, ISO week or day). `specfuse authoring rank` writes the result
   to `BACKLOG_RANKED.md`; never edit that file by hand. Starter files for both
   ship in `.specfuse/authoring/templates/`.

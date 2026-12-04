@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import shutil
+from datetime import date
 from fractions import Fraction
 from pathlib import Path
 
@@ -177,6 +178,83 @@ def test_dossier_template_frontmatter_parses():
 
 def test_latest_priorities_file_is_active(project):
     assert rank.load_priorities(project).period == "2027-Q1"
+
+
+# --------------------------------------------------------------------------- #
+# Priorities cadence: files are named for the date they take effect
+
+
+@pytest.mark.parametrize(
+    "name, start",
+    [
+        ("2027-Q1", date(2027, 1, 1)),
+        ("2027-Q4", date(2027, 10, 1)),
+        ("2027-03", date(2027, 3, 1)),
+        ("2027-W05", date(2027, 2, 1)),   # ISO week 5 of 2027 starts Monday 1 February
+        ("2026-W53", date(2026, 12, 28)),  # 2026 has 53 ISO weeks
+        ("2027-03-17", date(2027, 3, 17)),
+    ],
+)
+def test_period_start(name, start):
+    assert rank.period_start(name) == start
+
+
+@pytest.mark.parametrize("name", ["2027-Q0", "2027-Q5", "2027-13", "2027-00", "2027-W53", "2027-W00", "2027-02-30"])
+def test_period_start_rejects_impossible_periods(name):
+    with pytest.raises(ValueError):
+        rank.period_start(name)
+
+
+@pytest.mark.parametrize("name", ["2027Q1", "q1-2027", "weights", "2027-1", "2027-W5"])
+def test_period_start_ignores_other_names(name):
+    assert rank.period_start(name) is None
+
+
+def priorities(project, *names):
+    folder = project / "docs/product/scoring/priorities"
+    for old in folder.glob("*.yml"):
+        old.unlink()
+    for n in names:
+        (folder / f"{n}.yml").write_text(f'objective: "{n}"\nweights:\n  ci: 1\n  bv: 1\n  tf: 1\n  coi: 1\n  r: 1\n')
+
+
+@pytest.mark.parametrize(
+    "names, active",
+    [
+        (["2027-Q1", "2027-03"], "2027-03"),            # monthly after quarterly: a digit sorts before Q
+        (["2026-12", "2027-Q1"], "2027-Q1"),
+        (["2027-03", "2027-W14"], "2027-W14"),          # weekly after monthly: W14 starts 2027-04-05
+        (["2027-W14", "2027-04"], "2027-W14"),          # April 1 is before Monday of week 14
+        (["2027-Q2", "2027-04-02"], "2027-04-02"),
+        (["2026-W53", "2027-01-03"], "2027-01-03"),     # ISO week-year straddles the calendar year
+    ],
+)
+def test_latest_start_date_wins_across_cadences(project, names, active):
+    priorities(project, *names)
+    p = rank.load_priorities(project)
+    assert p.period == active
+    out, _, _ = rank.build(project)
+    assert f"**Period:** {active}, from {p.start.isoformat()}" in out
+
+
+def test_same_start_date_is_refused(project, capsys):
+    priorities(project, "2027-Q1", "2027-01")
+    assert rank.run(project) == 1
+    err = capsys.readouterr().err
+    assert "2027-01.yml and docs/product/scoring/priorities/2027-Q1.yml both take effect on 2027-01-01" in err
+
+
+@pytest.mark.parametrize(
+    "name, message",
+    [("march-weights", "name is not a period; use YYYY-QN, YYYY-MM, YYYY-Www or YYYY-MM-DD"),
+     ("2027-13", "not a real period"),
+     ("2027-W53", "not a real period")],
+)
+def test_a_misnamed_priorities_file_is_an_error_not_ignored(project, capsys, name, message):
+    priorities(project, "2027-Q1", name)
+    assert rank.run(project) == 1
+    err = capsys.readouterr().err
+    assert message in err and f"{name}.yml" in err
 
 
 def test_writes_the_ranked_file(project, capsys):

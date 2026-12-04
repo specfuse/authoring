@@ -6,6 +6,8 @@ Licensed under the Apache License, Version 2.0. See LICENSE.
 # Decision — Backlog themes and the scoring model
 
 **Status:** Accepted, by the product owner, 2026-12-04.
+**Amended:** 2026-12-04. Weights change per planning period chosen by the
+project, not per quarter; see §3 "Cadence".
 **Supersedes:** specfuse/loop ADR-0002 ("Ratify the roadmap feature-scoring
 model", Proposed since 2026-07-22) and the scope of specfuse/loop
 FEAT-LOOP-2026-0011 ("Scoring framework for roadmap features").
@@ -91,7 +93,7 @@ Weights are non-negative and at least one is positive.
   like for that project (anchors), which is where project-specific meaning goes.
 - **Normalization: linear 0–100 against the fixed bounds above.** A percentile
   against the current backlog would move every score whenever an item is added
-  or removed, which breaks the comparability across quarters this model exists
+  or removed, which breaks the comparability across periods this model exists
   for.
 
 **Changes from the loop proposal:**
@@ -106,11 +108,24 @@ Weights are non-negative and at least one is positive.
 
 - **Criterion definitions and anchors** evolve through a revision log in the
   criteria file.
-- **Weights** change per quarter, in a new priorities file. Old files are kept.
+- **Weights** change per planning period, in a new priorities file. Old files
+  are kept.
 - **The formula shape and the criteria set** change only by a superseding
   decision. Theme multipliers ("this quarter, push workforce") would change the
-  shape; they are deliberately left out. Quarterly focus is expressed through
+  shape; they are deliberately left out. A period's focus is expressed through
   the weights.
+
+**Cadence** (amendment). The project picks how often weights change; the model
+does not depend on it, because estimates never do and the score is never stored.
+A priorities file is named for the date it takes effect, in one of four forms:
+a quarter (`2027-Q1`, from 1 January), a month (`2027-03`), an ISO week
+(`2027-W05`, from its Monday) or a day (`2027-03-17`). The active file is the
+one with the latest start date, so a project can move from quarterly to monthly
+without renaming anything; two files starting the same day are refused. A
+change of weights, not a calendar slot, is what warrants a new file: a team
+that reviews priorities weekly commits a file only in the weeks the weights
+move. Cadences shorter than the time it takes to act on a ranking mostly add
+churn.
 
 ### 4. Files
 
@@ -119,7 +134,7 @@ In the **product-specs repo**, next to the backlog:
 | File | Content |
 |---|---|
 | `docs/product/scoring/criteria.md` | Per criterion: meaning for this project, 1/5/10 anchors, COI buckets; a `revision:` field and a `## Revision log` |
-| `docs/product/scoring/priorities/YYYY-QN.yml` | The quarter's strategic objective and the five weights; the latest file by name is active; never overwritten |
+| `docs/product/scoring/priorities/<period>.yml` | The period's strategic objective and the five weights. Named `YYYY-QN`, `YYYY-MM`, `YYYY-Www` or `YYYY-MM-DD` for the date it takes effect; the latest start date is active; never overwritten |
 | `docs/product/BACKLOG_RANKED.md` | Generated ranking (period, weights and timestamp in its header). Never hand-edited |
 
 In the **dossier frontmatter**:
@@ -164,7 +179,7 @@ registry. The registry keeps the estimate the initiative was minted on.
 
 ## Consequences
 
-- Estimates stay comparable across quarters: only weights move.
+- Estimates stay comparable across periods: only weights move.
 - A project that never adopts themes or scores sees no change; every field is
   optional.
 - The loop's `groom-backlog` keeps ordering the loop queue by hand and points
