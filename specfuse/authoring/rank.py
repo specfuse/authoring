@@ -47,6 +47,8 @@ OUTPUT_FILE = PRODUCT_DIR / "BACKLOG_RANKED.md"
 _PERIOD = re.compile(r"^(\d{4})-Q([1-4])$")
 _FRONTMATTER = re.compile(r"\A---[ \t]*\n(.*?)\n---[ \t]*(?:\n|\Z)", re.S)
 _IDEA_FILE = re.compile(r"^IDEA-\d+.*\.md$")
+_ISO_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_SCORES_KEYS = frozenset(CRITERIA) | {"criteria_revision", "estimated"}
 _TITLE = re.compile(r"^#\s+IDEA-\d+\s*[—–-]+\s*(.+?)\s*$", re.M)
 
 
@@ -174,12 +176,23 @@ def load_criteria_revision(root: Path) -> int | None:
     return rev
 
 
-def _date(value: object) -> str | None:
+def _estimated(value: object, where: Path) -> str | None:
+    """`scores.estimated` as the mint schema takes it: a quoted YYYY-MM-DD string.
+
+    Unquoted, YAML reads the value as a date object, and the registry's
+    `validate-frontmatter` rejects it at mint. Rejecting it here too means a
+    dossier `rank` accepts is one `initiative-intake` can copy unchanged.
+    """
     if value is None:
         return None
     if isinstance(value, _dt.date):
-        return value.isoformat()
-    return str(value)
+        raise RankError(
+            f'{where}: scores.estimated must be quoted, e.g. estimated: "{value.isoformat()}" '
+            "(unquoted, YAML reads a date and the registry rejects it at mint)"
+        )
+    if not isinstance(value, str) or not _ISO_DATE.match(value):
+        raise RankError(f"{where}: scores.estimated must be a YYYY-MM-DD string, got {value!r}")
+    return value
 
 
 def _optional_str(value: object) -> str | None:
@@ -195,6 +208,12 @@ def _scores(block: object, where: Path) -> tuple[dict[str, int], int | None, str
     missing = [c for c in CRITERIA if c not in block]
     if missing:
         raise RankError(f"{where}: scores missing {', '.join(missing)}")
+    unknown = sorted(map(str, set(block) - _SCORES_KEYS))
+    if unknown:
+        raise RankError(
+            f"{where}: unknown scores keys {', '.join(unknown)} "
+            "(the block takes only ci, bv, tf, coi, r, criteria_revision, estimated)"
+        )
     out: dict[str, int] = {}
     for c in CRITERIA:
         v = block[c]
@@ -204,7 +223,7 @@ def _scores(block: object, where: Path) -> tuple[dict[str, int], int | None, str
     rev = block.get("criteria_revision")
     if rev is not None and (isinstance(rev, bool) or not isinstance(rev, int) or rev < 1):
         raise RankError(f"{where}: scores.criteria_revision must be a positive integer, got {rev!r}")
-    return out, rev, _date(block.get("estimated"))
+    return out, rev, _estimated(block.get("estimated"), where)
 
 
 def load_ideas(root: Path) -> list[Idea]:

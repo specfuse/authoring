@@ -145,7 +145,7 @@ scores:
   coi: 4                 # cost of implementation, higher is worse
   r: 3                   # risk, higher is worse
   criteria_revision: 2   # criteria.md `revision:` this estimate was made under
-  estimated: YYYY-MM-DD  # today
+  estimated: "YYYY-MM-DD"  # today, quoted
 ```
 
 1. **Propose, then confirm.** For each criterion propose an integer 1–10 with one
@@ -157,7 +157,10 @@ scores:
    none, leave the whole `scores` block out and name the gap; do not write a
    placeholder 5. A partial block is invalid (`rank` rejects it).
 3. **Write the block** with `criteria_revision` set to `criteria.md`'s current
-   `revision:` and `estimated` to today.
+   `revision:` and `estimated` to today, **quoted** (`estimated: "2026-12-04"`).
+   Unquoted, YAML reads a date object; the registry schema takes a string and
+   rejects it at mint, and `rank` rejects it before that. Write no other keys:
+   the block is closed to the seven shown.
 4. **Re-estimates are logged.** When the dossier already has `scores` and is in
    `shaping` or later, any changed value gets a dated `Decision log` line with the old
    and new values and the reason, e.g. `2026-12-04 — re-estimated COI 4 → 7: needs

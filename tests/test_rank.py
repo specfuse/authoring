@@ -137,7 +137,7 @@ def write_dossier(root: Path, n: int, title: str, state="ready", extra="") -> Pa
 def scores_block(ci, bv, tf, coi, r, rev=1, estimated="2026-12-04") -> str:
     return (
         f"scores:\n  ci: {ci}\n  bv: {bv}\n  tf: {tf}\n  coi: {coi}\n  r: {r}\n"
-        f"  criteria_revision: {rev}\n  estimated: {estimated}\n"
+        f'  criteria_revision: {rev}\n  estimated: "{estimated}"\n'
     )
 
 
@@ -244,6 +244,11 @@ def test_bad_weights_are_rejected(project, capsys, weights_yaml, message):
         ("scores:\n  ci: 0\n  bv: 1\n  tf: 1\n  coi: 1\n  r: 1\n", "scores.ci must be an integer from 1 to 10"),
         ("scores:\n  ci: 5.5\n  bv: 1\n  tf: 1\n  coi: 1\n  r: 1\n", "scores.ci must be an integer from 1 to 10"),
         ("scores:\n  ci: 5\n  bv: 1\n  tf: 1\n  coi: 1\n", "scores missing r"),
+        ("scores:\n  ci: 5\n  bv: 1\n  tf: 1\n  coi: 1\n  r: 1\n  estimated: 2026-12-04\n",
+         'scores.estimated must be quoted, e.g. estimated: "2026-12-04"'),
+        ('scores:\n  ci: 5\n  bv: 1\n  tf: 1\n  coi: 1\n  r: 1\n  estimated: "Dec 4"\n',
+         "scores.estimated must be a YYYY-MM-DD string"),
+        ("scores:\n  ci: 5\n  bv: 1\n  tf: 1\n  coi: 1\n  r: 1\n  score: 80\n", "unknown scores keys score"),
     ],
 )
 def test_bad_scores_are_rejected(project, capsys, block, message):

@@ -13,7 +13,7 @@ theme: null          # optional: one kebab-case subject, from project/themes.yml
 #   coi: 4           #   coi cost of implementation, r risk (higher is worse).
 #   r: 3
 #   criteria_revision: 1   # the criteria.md `revision` this estimate was made under
-#   estimated: YYYY-MM-DD
+#   estimated: "YYYY-MM-DD"   # quoted: unquoted, YAML reads a date and the mint rejects it
 bundles: []          # IDEA-NNN ids folded INTO this one (this is the lead); else empty
 bundled_into: null   # set on a follower: the lead IDEA-NNN this folds into
 graduated_to: null   # set when a loop feature starts authoring the specs: FEAT-YYYY-NNNN
