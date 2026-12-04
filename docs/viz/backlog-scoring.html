@@ -1,0 +1,504 @@
+<!doctype html>
+<!--
+Copyright 2026 Specfuse Contributors
+Licensed under the Apache License, Version 2.0. See LICENSE.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How backlog scoring works</title>
+<script type="application/json" id="viz-meta">
+{
+  "topic": "How backlog scoring works",
+  "question": "How is a backlog item's score defined and computed: which files hold which part, how the formula turns five criteria and the quarter's weights into a 0-100 score, and what changes a ranking?",
+  "sources": [
+    "docs/decision-backlog-themes-and-scoring.md"
+  ],
+  "commit": "01371c4ca097cd177e5bf3d93a63e54ab9c30a29",
+  "created_at": "2026-12-04T15:44:14Z",
+  "generator": "visualize"
+}
+</script>
+<style>
+:root {
+  --ink: #12151C; --muted: #5A6372; --bg: #F7F9FB; --card: #FFFFFF; --line: #E1E6ED;
+  --indigo: #4A5BD7; --teal: #0E8C80; --amber: #B9760B; --violet: #7B4BC0;
+  --red: #C8452F; --green: #2F7D46; --soft: #EEF1F6;
+  --sans: Inter, -apple-system, "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #E6E9EF; --muted: #9AA3B2; --bg: #0F1218; --card: #171B23; --line: #2A303B;
+    --indigo: #8391F0; --teal: #3FB8AB; --amber: #E0A23A; --violet: #A989DD;
+    --red: #E9735F; --green: #5DB377; --soft: #1E232D;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.55 var(--sans); }
+main { max-width: 1080px; margin: 0 auto; padding: 32px 20px 64px; }
+h1 { font-size: 28px; margin: 0 0 6px; letter-spacing: -0.01em; }
+h2 { font-size: 19px; margin: 40px 0 6px; }
+h3 { font-size: 15px; margin: 0 0 6px; }
+p { margin: 6px 0; }
+code, .mono { font-family: var(--mono); font-size: 0.88em; }
+.lede { color: var(--muted); max-width: 760px; }
+.meta { color: var(--muted); font-size: 13px; margin-top: 8px; }
+.banner { margin: 18px 0 0; padding: 10px 14px; border: 1px solid var(--line); border-left: 4px solid var(--amber);
+  background: var(--card); border-radius: 6px; font-size: 14px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+.sub { color: var(--muted); font-size: 14px; margin-bottom: 14px; max-width: 780px; }
+
+/* moving parts */
+.flow { display: grid; grid-template-columns: 1fr 28px 1fr 28px 1fr; gap: 0; align-items: stretch; }
+.col { display: flex; flex-direction: column; gap: 10px; }
+.arrow { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 20px; }
+.part { text-align: left; cursor: pointer; font: inherit; color: inherit; background: var(--card);
+  border: 1px solid var(--line); border-top: 4px solid var(--c); border-radius: 8px; padding: 10px 12px; }
+.part:hover, .part[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--c); }
+.part .k { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--c); font-weight: 600; }
+.part .n { font-family: var(--mono); font-size: 13px; font-weight: 600; word-break: break-all; }
+.part .w { color: var(--muted); font-size: 13px; }
+#partDetail { margin-top: 12px; min-height: 80px; }
+#partDetail dl { display: grid; grid-template-columns: 130px 1fr; gap: 4px 12px; margin: 8px 0 0; font-size: 14px; }
+#partDetail dt { color: var(--muted); }
+#partDetail dd { margin: 0; }
+
+/* playground */
+.play { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.slider { display: grid; grid-template-columns: 44px 1fr 34px; align-items: center; gap: 10px; margin: 6px 0; }
+.slider label { font-family: var(--mono); font-weight: 600; font-size: 13px; }
+.slider output { font-family: var(--mono); text-align: right; }
+.slider .hint { grid-column: 2 / 4; color: var(--muted); font-size: 12px; margin-top: -6px; min-height: 16px; }
+input[type=range] { width: 100%; accent-color: var(--indigo); }
+.weights input[type=range] { accent-color: var(--teal); }
+.dir { font-size: 11px; padding: 1px 6px; border-radius: 10px; margin-left: 6px; font-family: var(--sans); font-weight: 500; }
+.dir.good { background: color-mix(in srgb, var(--green) 15%, transparent); color: var(--green); }
+.dir.bad { background: color-mix(in srgb, var(--red) 15%, transparent); color: var(--red); }
+.result { display: grid; grid-template-columns: 150px 1fr; gap: 16px; align-items: center; margin-top: 16px; }
+.big { font-size: 56px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+.big small { font-size: 16px; color: var(--muted); font-weight: 500; }
+.stack { display: flex; height: 26px; border-radius: 5px; overflow: hidden; background: var(--soft); }
+.stack div { height: 100%; transition: width .15s; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+.legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 2px;
+  background: var(--sw); margin-right: 5px; vertical-align: -1px; }
+.formula { font-family: var(--mono); font-size: 13px; background: var(--soft); border-radius: 6px; padding: 10px 12px;
+  margin-top: 14px; white-space: pre-wrap; line-height: 1.7; overflow-x: auto; }
+.btns { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+button.b { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); cursor: pointer; }
+button.b:hover { border-color: var(--muted); }
+button.b[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.note { font-size: 13px; color: var(--muted); margin-top: 8px; }
+.warn { color: var(--red); font-size: 13px; }
+
+/* ranking */
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+th { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--mono); font-size: 13px; }
+tr.group td { background: var(--soft); font-weight: 600; font-size: 13px; }
+.bar { height: 8px; border-radius: 4px; background: var(--indigo); min-width: 2px; }
+.delta { font-family: var(--mono); font-size: 12px; }
+.up { color: var(--green); } .down { color: var(--red); } .same { color: var(--muted); }
+.flag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px; margin-left: 6px;
+  background: color-mix(in srgb, var(--amber) 18%, transparent); color: var(--amber); }
+.toolbar { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin-bottom: 10px; font-size: 13px; }
+select { font: inherit; font-size: 13px; padding: 3px 6px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--card); color: var(--ink); }
+
+/* lists */
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+ul.tight { margin: 6px 0 0; padding-left: 18px; }
+ul.tight li { margin: 6px 0; }
+.open li strong { color: var(--amber); }
+footer { margin-top: 40px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--line); padding-top: 14px; }
+
+@media (max-width: 820px) {
+  .flow { grid-template-columns: 1fr; }
+  .arrow { transform: rotate(90deg); height: 24px; }
+  .play, .two { grid-template-columns: 1fr; }
+  .result { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<h1>How backlog scoring works</h1>
+<p class="lede">Each backlog item gets five stable criteria scores. Each quarter sets five weights. A fixed formula turns
+the two into a 0–100 score, and a <code>rank</code> command writes the ranking. This page shows which file holds each
+part, how the arithmetic works, and why a new quarter reorders the backlog without anyone re-estimating it.</p>
+<p class="meta">Reflects <span class="mono">specfuse/authoring@01371c4</span>, 2026-12-04. Source:
+<a href="../decision-backlog-themes-and-scoring.md"><code>docs/decision-backlog-themes-and-scoring.md</code></a>
+(accepted 2026-12-04). The <code>scores</code> shape is in specfuse core's <code>methodology/schemas/feature-mint.schema.json</code>.</p>
+<div class="banner"><strong>Status:</strong> the model is decided but not implemented yet. The files, skills and the
+<code>rank</code> command are tracked in specfuse/authoring#215. Everything computed on this page comes from the
+decision's formula, not from tool output. Sample items, anchors and weights are illustrations.</div>
+
+<!-- 1. moving parts -->
+<h2>1. The moving parts</h2>
+<p class="sub">Three inputs change at different speeds, and none of them changes because another one did. Click a part for
+what it holds, who writes it, and when it changes.</p>
+<div class="flow" id="flow">
+  <div class="col">
+    <button class="part" style="--c: var(--indigo)" data-part="criteria"><div class="k">Project, rarely</div>
+      <div class="n">docs/product/scoring/criteria.md</div><div class="w">What a 1, 5 and 10 mean</div></button>
+    <button class="part" style="--c: var(--amber)" data-part="priorities"><div class="k">Project, each quarter</div>
+      <div class="n">scoring/priorities/YYYY-QN.yml</div><div class="w">The five weights</div></button>
+  </div>
+  <div class="arrow">→</div>
+  <div class="col">
+    <button class="part" style="--c: var(--indigo)" data-part="dossier"><div class="k">Per item, once</div>
+      <div class="n">dossier <code>scores:</code></div><div class="w">CI BV TF COI R, 1–10 each</div></button>
+    <button class="part" style="--c: var(--violet)" data-part="rank"><div class="k">Command, on demand</div>
+      <div class="n">rank</div><div class="w">Applies the formula, deterministically</div></button>
+  </div>
+  <div class="arrow">→</div>
+  <div class="col">
+    <button class="part" style="--c: var(--teal)" data-part="ranked"><div class="k">Generated</div>
+      <div class="n">docs/product/BACKLOG_RANKED.md</div><div class="w">Ranking, never hand-edited</div></button>
+    <button class="part" style="--c: var(--red)" data-part="registry"><div class="k">At mint</div>
+      <div class="n">registry <code>scores:</code></div><div class="w">Estimate the initiative was minted on</div></button>
+  </div>
+</div>
+<div class="card" id="partDetail"></div>
+
+<!-- 2. playground -->
+<h2>2. Score one item</h2>
+<p class="sub">Left: the item's estimate, which stays fixed. Right: the quarter's weights, which change. The score is a
+weighted average of how good the item is on each criterion. Cost and risk count in reverse: a 1 is best.</p>
+<div class="play">
+  <div class="card">
+    <h3>Item criteria <span class="note">(stable, in the dossier)</span></h3>
+    <div id="critSliders"></div>
+    <p class="note">The hints are example anchors. Each project writes its own in <code>criteria.md</code>, including its
+    own COI buckets.</p>
+  </div>
+  <div class="card weights">
+    <h3>Quarter weights <span class="note">(in <code>priorities/YYYY-QN.yml</code>)</span></h3>
+    <div id="weightSliders"></div>
+    <div class="btns">
+      <button class="b" id="dbl">Double every weight</button>
+      <button class="b" id="resetW">Reset to 1</button>
+    </div>
+    <p class="note" id="wNote">Weights are non-negative and at least one is positive. Only their ratios matter.</p>
+  </div>
+</div>
+<div class="card" style="margin-top:16px">
+  <div class="result">
+    <div class="big" id="score">–<small> / 100</small></div>
+    <div>
+      <div class="stack" id="stack"></div>
+      <div class="legend" id="legend"></div>
+      <p class="note">Each segment is one criterion's share of the score: its weight's share of the total weight,
+      times how good the item is on it. The empty part is what the item misses.</p>
+    </div>
+  </div>
+  <div class="formula" id="formula"></div>
+</div>
+
+<!-- 3. ranking -->
+<h2>3. Same estimates, different quarter</h2>
+<p class="sub">Six illustrative items, estimated once. Pick a quarter's weights and the ranking moves. The arrows compare
+with the balanced quarter. Flags are what <code>ideation-groom</code> would raise.</p>
+<div class="card">
+  <div class="toolbar">
+    <div><strong>Weights:</strong> <span class="btns" id="presets" style="display:inline-flex;margin:0"></span></div>
+    <label>Group by <select id="groupBy"><option value="">nothing</option><option value="theme">theme</option>
+      <option value="track">track</option></select></label>
+  </div>
+  <div class="mono note" id="presetWeights"></div>
+  <table>
+    <thead><tr><th class="num">#</th><th></th><th>Item</th><th>Track</th><th>Theme</th>
+      <th class="num">CI</th><th class="num">BV</th><th class="num">TF</th><th class="num">COI</th><th class="num">R</th>
+      <th class="num">Score</th><th style="width:22%"></th></tr></thead>
+    <tbody id="rankBody"></tbody>
+  </table>
+  <p class="note">Theme and track only group the rows. They never change a score (decision §2, §3).</p>
+</div>
+
+<!-- 4. limits -->
+<h2>4. Limits of the model</h2>
+<div class="two">
+  <div class="card">
+    <h3>Deliberately left out</h3>
+    <ul class="tight">
+      <li><strong>No stored score.</strong> The dossier and the registry keep the five criteria, never the 0–100 number.
+        A stored score would go stale the day the weights change.</li>
+      <li><strong>No percentile.</strong> Scores are linear against fixed bounds, so adding or removing an item never
+        moves another item's score, and quarters stay comparable.</li>
+      <li><strong>No sub-scores.</strong> One integer per criterion. Project-specific meaning goes into the anchors.</li>
+      <li><strong>No theme multipliers.</strong> A quarter's focus is expressed through the weights. Changing the
+        formula or the criteria set takes a superseding decision.</li>
+    </ul>
+  </div>
+  <div class="card open">
+    <h3>Not specified yet: settle in authoring#215</h3>
+    <ul class="tight">
+      <li><strong>Ties.</strong> Rounding to whole numbers makes ties common, as the table above shows. A deterministic
+        <code>rank</code> needs a tie-break, for example the raw value and then the ID.</li>
+      <li><strong>Rounding at .5.</strong> Scores like 12.5 occur with a total weight of 8. Python's <code>round</code>
+        goes to the even number (12), and this page rounds up (13). Pick one.</li>
+      <li><strong>Unscored items.</strong> Where they appear in <code>BACKLOG_RANKED.md</code>: in a separate section,
+        or not at all. This page lists them last.</li>
+      <li><strong>Stale estimates.</strong> Whether an estimate made under an older <code>criteria_revision</code>
+        is ranked normally and flagged (as here) or held out.</li>
+      <li><strong>Weight format.</strong> Integers or decimals, and any upper bound. The decision says only
+        "non-negative, at least one positive".</li>
+    </ul>
+  </div>
+</div>
+
+<footer>Generated by the <code>visualize</code> skill. Source:
+<code>docs/decision-backlog-themes-and-scoring.md</code> (§2 Theme, §3 The scoring model, §4 Files, §5 Skills and tooling).
+Rebuild with <code>/visualize --refresh docs/viz/backlog-scoring.html</code> once authoring#215 lands, so the page can
+cite the real criteria template, priorities file and <code>rank</code> output.</footer>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (s) => document.querySelector(s);
+  const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+
+  // ---- model (decision §3) -------------------------------------------------
+  const CRITERIA = [
+    { key: "ci",  code: "CI",  name: "Customer impact",        cost: false, color: "--indigo",
+      anchors: { 1: "Nobody would notice", 5: "Noticeable for one user group", 10: "Changes daily work for most users" } },
+    { key: "bv",  code: "BV",  name: "Business value",         cost: false, color: "--teal",
+      anchors: { 1: "No revenue or retention effect", 5: "Measurable for some accounts", 10: "Moves a company-level number" } },
+    { key: "tf",  code: "TF",  name: "Strategic fit",          cost: false, color: "--violet",
+      anchors: { 1: "Off strategy", 5: "Supports a stated goal", 10: "Is the stated goal" } },
+    { key: "coi", code: "COI", name: "Cost of implementation", cost: true,  color: "--amber",
+      anchors: { 1: "One repo, small change", 5: "Two or three repos, a few weeks", 10: "Most repos, a quarter or more" } },
+    { key: "r",   code: "R",   name: "Risk",                   cost: true,  color: "--red",
+      anchors: { 1: "Well understood, easy to roll back", 5: "Some unknowns", 10: "New ground, hard to undo" } },
+  ];
+
+  // raw = WCI·CI + WBV·BV + WTF·TF − WCOI·COI − WR·R
+  // min = (WCI+WBV+WTF)·1 − (WCOI+WR)·10 ; max = (WCI+WBV+WTF)·10 − (WCOI+WR)·1
+  // score = round(100·(raw − min)/(max − min))
+  function compute(s, w) {
+    let benefitW = 0, costW = 0, raw = 0;
+    for (const c of CRITERIA) {
+      if (c.cost) { costW += w[c.key]; raw -= w[c.key] * s[c.key]; }
+      else { benefitW += w[c.key]; raw += w[c.key] * s[c.key]; }
+    }
+    const min = benefitW * 1 - costW * 10;
+    const max = benefitW * 10 - costW * 1;
+    if (max === min) return null; // all weights zero: undefined
+    const exact = 100 * (raw - min) / (max - min);
+    // Each criterion's share: 100 · w_i · goodness_i / (9 · Σw), goodness = s−1 (benefit) or 10−s (cost).
+    const total = benefitW + costW;
+    const parts = CRITERIA.map((c) => ({
+      c, value: 100 * w[c.key] * (c.cost ? 10 - s[c.key] : s[c.key] - 1) / (9 * total),
+    }));
+    return { raw, min, max, exact, score: Math.round(exact), parts };
+  }
+
+  // ---- 1. moving parts -----------------------------------------------------
+  const PARTS = {
+    criteria: {
+      title: "docs/product/scoring/criteria.md", where: "Product-specs repo, next to the backlog",
+      holds: "For each criterion: what it means for this project, what a 1, a 5 and a 10 look like (anchors), and the project's COI buckets. A revision: field and a ## Revision log.",
+      writer: "The product owner, by hand. Ships as a template with the authoring kit.",
+      changes: "Rarely. Each change bumps the revision, so estimates made under an older revision can be flagged.",
+      ref: "Decision §3 (anchors, COI buckets) and §4 (files)",
+    },
+    priorities: {
+      title: "docs/product/scoring/priorities/YYYY-QN.yml", where: "Product-specs repo",
+      holds: "The quarter's strategic objective and the five weights WCI, WBV, WTF, WCOI, WR.",
+      writer: "The product owner, once a quarter. A starter file ships with the kit.",
+      changes: "Each quarter, as a new file. Old files are kept and never overwritten, and the latest file by name is active.",
+      ref: "Decision §3 (what changes, and how) and §4",
+    },
+    dossier: {
+      title: "Dossier frontmatter: scores:", where: "Each idea's dossier in the backlog",
+      holds: "ci, bv, tf, coi, r as integers from 1 to 10, plus criteria_revision (the criteria.md revision used) and estimated (the date). Absent until estimated.",
+      writer: "ideation-shape fills it against criteria.md before the idea reaches ready.",
+      changes: "Once per item. A re-estimate in shaping or later appends a dated line with the reason to the dossier's decision log.",
+      ref: "Decision §4 and §5",
+    },
+    rank: {
+      title: "rank (authoring CLI)", where: "specfuse/authoring, not built yet (authoring#215)",
+      holds: "Reads every scored dossier and the active priorities file, applies the formula and writes the ranking.",
+      writer: "Run on demand. Deterministic: the same inputs always produce the same file.",
+      changes: "Its output changes when an estimate, the weights or the set of items changes.",
+      ref: "Decision §5",
+    },
+    ranked: {
+      title: "docs/product/BACKLOG_RANKED.md", where: "Product-specs repo",
+      holds: "The ranking, with the period, weights and timestamp in its header. ideation-groom adds grouping by track and theme and flags unscored ready ideas, unknown themes and stale estimates.",
+      writer: "Generated by rank. Never hand-edited.",
+      changes: "Whenever rank runs.",
+      ref: "Decision §4 and §5",
+    },
+    registry: {
+      title: "Registry frontmatter: scores:", where: "The minted initiative's registry entry",
+      holds: "The same five criteria and provenance, copied from the dossier along with track and theme. The registry keeps the estimate the initiative was minted on.",
+      writer: "initiative-intake, at mint. The shape is fixed by core's feature-mint schema: a closed object, criteria 1–10, estimated as a quoted YYYY-MM-DD string.",
+      changes: "Not after mint.",
+      ref: "Decision §4; specfuse core methodology/schemas/feature-mint.schema.json",
+    },
+  };
+  function showPart(id) {
+    const p = PARTS[id];
+    document.querySelectorAll(".part").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.part === id)));
+    $("#partDetail").innerHTML = `<h3 class="mono">${p.title}</h3>
+      <dl><dt>Lives in</dt><dd>${p.where}</dd><dt>Holds</dt><dd>${p.holds}</dd>
+      <dt>Written by</dt><dd>${p.writer}</dd><dt>Changes</dt><dd>${p.changes}</dd>
+      <dt>Source</dt><dd>${p.ref}</dd></dl>`;
+  }
+  document.querySelectorAll(".part").forEach((b) => b.addEventListener("click", () => showPart(b.dataset.part)));
+  showPart("dossier");
+
+  // ---- 2. playground -------------------------------------------------------
+  const item = { ci: 8, bv: 5, tf: 7, coi: 4, r: 3 };
+  const weights = { ci: 1, bv: 1, tf: 1, coi: 1, r: 1 };
+
+  function nearestAnchor(c, v) {
+    const keys = [1, 5, 10];
+    const k = keys.reduce((a, b) => (Math.abs(b - v) < Math.abs(a - v) ? b : a));
+    return (v === k ? "" : "near ") + k + ": " + c.anchors[k];
+  }
+  function slider(host, c, obj, min, max, hint) {
+    const row = document.createElement("div");
+    row.className = "slider";
+    const id = host.id + "-" + c.key;
+    row.innerHTML = `<label for="${id}" title="${c.name}">${c.code}</label>
+      <input type="range" id="${id}" min="${min}" max="${max}" step="1" value="${obj[c.key]}">
+      <output></output><div class="hint"></div>`;
+    const input = row.querySelector("input"), out = row.querySelector("output"), h = row.querySelector(".hint");
+    const sync = () => {
+      out.textContent = obj[c.key];
+      input.value = obj[c.key];
+      h.innerHTML = hint(c, obj[c.key]);
+    };
+    input.addEventListener("input", () => { obj[c.key] = Number(input.value); render(); });
+    host.appendChild(row);
+    return sync;
+  }
+  const syncs = [];
+  for (const c of CRITERIA) {
+    syncs.push(slider($("#critSliders"), c, item, 1, 10, (c, v) =>
+      `${c.name}<span class="dir ${c.cost ? "bad" : "good"}">${c.cost ? "higher is worse" : "higher is better"}</span> · ${nearestAnchor(c, v)}`));
+  }
+  for (const c of CRITERIA) {
+    syncs.push(slider($("#weightSliders"), c, weights, 0, 10, (c) => `W${c.code}: weight of ${c.name.toLowerCase()}`));
+  }
+  $("#dbl").addEventListener("click", () => {
+    const big = CRITERIA.some((c) => weights[c.key] * 2 > 10);
+    if (big) { $("#wNote").innerHTML = "Doubling would pass this slider's 10, so it was skipped. Try lower weights."; return; }
+    CRITERIA.forEach((c) => (weights[c.key] *= 2));
+    render();
+    $("#wNote").innerHTML = "Every weight doubled. The score did not move: <strong>only the ratios between weights matter.</strong>";
+  });
+  $("#resetW").addEventListener("click", () => { CRITERIA.forEach((c) => (weights[c.key] = 1)); render(); });
+
+  function fmt(n) { return Number.isInteger(n) ? String(n) : n.toFixed(2); }
+
+  function render() {
+    syncs.forEach((f) => f());
+    const r = compute(item, weights);
+    const scoreEl = $("#score");
+    if (!r) {
+      scoreEl.innerHTML = "–<small> / 100</small>";
+      $("#stack").innerHTML = "";
+      $("#formula").innerHTML = `<span class="warn">All weights are 0, so the score is undefined. The decision requires at least one positive weight.</span>`;
+      $("#wNote").textContent = "Weights are non-negative and at least one is positive. Only their ratios matter.";
+      renderRank();
+      return;
+    }
+    scoreEl.innerHTML = `${r.score}<small> / 100</small>`;
+    $("#stack").innerHTML = r.parts.map((p) =>
+      `<div title="${p.c.code}: ${p.value.toFixed(1)} points" style="width:${p.value}%;background:var(${p.c.color})"></div>`).join("");
+    $("#legend").innerHTML = r.parts.map((p) =>
+      `<span style="--sw:var(${p.c.color})">${p.c.code} ${p.value.toFixed(1)}</span>`).join("");
+    const w = (k) => weights[k], s = (k) => item[k];
+    const bW = w("ci") + w("bv") + w("tf"), cW = w("coi") + w("r");
+    $("#formula").textContent =
+      `raw   = ${w("ci")}·${s("ci")} + ${w("bv")}·${s("bv")} + ${w("tf")}·${s("tf")} − ${w("coi")}·${s("coi")} − ${w("r")}·${s("r")}  = ${fmt(r.raw)}\n` +
+      `min   = (${bW})·1  − (${cW})·10 = ${fmt(r.min)}     ← every benefit 1, every cost 10\n` +
+      `max   = (${bW})·10 − (${cW})·1  = ${fmt(r.max)}     ← every benefit 10, every cost 1\n` +
+      `score = round(100 · (${fmt(r.raw)} − ${fmt(r.min)}) / (${fmt(r.max)} − ${fmt(r.min)})) = round(${r.exact.toFixed(2)}) = ${r.score}`;
+    renderRank();
+  }
+
+  // ---- 3. ranking ----------------------------------------------------------
+  const CURRENT_REVISION = 2;
+  const ITEMS = [
+    { id: "IDEA-014", title: "Single sign-on",      track: "product",  theme: "security",     s: { ci: 6, bv: 8, tf: 8, coi: 6, r: 4 }, rev: 2 },
+    { id: "IDEA-021", title: "Offline mode",        track: "product",  theme: "reliability",  s: { ci: 9, bv: 7, tf: 5, coi: 9, r: 8 }, rev: 2 },
+    { id: "IDEA-008", title: "Audit log export",    track: "product",  theme: "compliance",   s: { ci: 4, bv: 6, tf: 9, coi: 3, r: 2 }, rev: 2 },
+    { id: "IDEA-030", title: "Bulk import",         track: "product",  theme: "integrations", s: { ci: 8, bv: 6, tf: 6, coi: 4, r: 3 }, rev: 2 },
+    { id: "IDEA-017", title: "Build cache rework",  track: "internal", theme: "reliability",  s: { ci: 3, bv: 5, tf: 7, coi: 5, r: 6 }, rev: 1 },
+    { id: "IDEA-033", title: "Usage alerts",        track: "product",  theme: "integrations", s: null, rev: null },
+  ];
+  const PRESETS = [
+    { id: "balanced", name: "Balanced", w: { ci: 1, bv: 1, tf: 1, coi: 1, r: 1 } },
+    { id: "customer", name: "Customer push", w: { ci: 3, bv: 2, tf: 1, coi: 1, r: 1 } },
+    { id: "strategy", name: "Strategic bets", w: { ci: 1, bv: 1, tf: 3, coi: 1, r: 0 } },
+    { id: "lean", name: "Lean quarter", w: { ci: 1, bv: 2, tf: 1, coi: 3, r: 2 } },
+    { id: "custom", name: "Weights from section 2", w: null },
+  ];
+  let preset = "balanced";
+  const presetHost = $("#presets");
+  for (const p of PRESETS) {
+    const b = document.createElement("button");
+    b.className = "b"; b.textContent = p.name; b.dataset.preset = p.id;
+    b.addEventListener("click", () => { preset = p.id; renderRank(); });
+    presetHost.appendChild(b);
+  }
+  $("#groupBy").addEventListener("change", renderRank);
+
+  function ranked(w) {
+    const scored = ITEMS.filter((i) => i.s).map((i) => ({ ...i, r: compute(i.s, w) }));
+    // Tie-break used here (not specified by the decision): exact value, then ID.
+    scored.sort((a, b) => (b.r ? b.r.exact : 0) - (a.r ? a.r.exact : 0) || a.id.localeCompare(b.id));
+    scored.forEach((i, n) => (i.pos = n + 1));
+    return scored.concat(ITEMS.filter((i) => !i.s).map((i) => ({ ...i, r: null, pos: null })));
+  }
+
+  function renderRank() {
+    document.querySelectorAll("#presets button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.preset === preset)));
+    const p = PRESETS.find((x) => x.id === preset);
+    const w = p.w || weights;
+    $("#presetWeights").textContent = "WCI " + w.ci + " · WBV " + w.bv + " · WTF " + w.tf + " · WCOI " + w.coi + " · WR " + w.r;
+    const rows = ranked(w);
+    const base = Object.fromEntries(ranked(PRESETS[0].w).map((i) => [i.id, i.pos]));
+    const scores = rows.filter((i) => i.r).map((i) => i.r.score);
+    const tie = new Set(scores.filter((v, n) => scores.indexOf(v) !== n));
+    const group = $("#groupBy").value;
+    let html = "", last = null;
+    const ordered = group ? [...rows].sort((a, b) => a[group].localeCompare(b[group]) || ((a.pos ?? 99) - (b.pos ?? 99))) : rows;
+    for (const i of ordered) {
+      if (group && i[group] !== last) { last = i[group]; html += `<tr class="group"><td colspan="12">${group}: ${last}</td></tr>`; }
+      let delta = "";
+      if (i.pos && base[i.id]) {
+        const d = base[i.id] - i.pos;
+        delta = d > 0 ? `<span class="delta up">▲${d}</span>` : d < 0 ? `<span class="delta down">▼${-d}</span>` : `<span class="delta same">·</span>`;
+      }
+      const flags = [];
+      if (!i.s) flags.push("unscored");
+      if (i.rev && i.rev < CURRENT_REVISION) flags.push(`estimated under criteria revision ${i.rev}, current is ${CURRENT_REVISION}`);
+      if (i.r && tie.has(i.r.score)) flags.push("tie");
+      const c = (k) => (i.s ? i.s[k] : "–");
+      html += `<tr><td class="num">${i.pos ?? "–"}</td><td>${delta}</td>
+        <td><span class="mono">${i.id}</span> ${i.title}${flags.map((f) => `<span class="flag">${f}</span>`).join("")}</td>
+        <td>${i.track}</td><td>${i.theme}</td>
+        <td class="num">${c("ci")}</td><td class="num">${c("bv")}</td><td class="num">${c("tf")}</td>
+        <td class="num">${c("coi")}</td><td class="num">${c("r")}</td>
+        <td class="num">${i.r ? i.r.score : "–"}</td>
+        <td>${i.r ? `<div class="bar" style="width:${i.r.exact}%" title="${i.r.exact.toFixed(2)}"></div>` : ""}</td></tr>`;
+    }
+    $("#rankBody").innerHTML = html;
+  }
+
+  render();
+})();
+</script>
+</body>
+</html>
