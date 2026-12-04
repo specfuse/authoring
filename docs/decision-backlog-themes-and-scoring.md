@@ -134,7 +134,7 @@ scores:                   # absent until estimated
   coi: 4
   r: 3
   criteria_revision: 1    # criteria.md revision the estimate was made under
-  estimated: 2026-12-04
+  estimated: "2026-12-04" # quoted: the registry schema takes a string
 ```
 
 A re-estimate of an idea in `shaping` or later appends a dated line with the
