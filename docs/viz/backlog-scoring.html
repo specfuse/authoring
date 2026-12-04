@@ -248,6 +248,9 @@ with the balanced quarter. Flags are what <code>ideation-groom</code> would rais
         is ranked normally and flagged (as here) or held out.</li>
       <li><strong>Weight format.</strong> Integers or decimals, and any upper bound. The decision says only
         "non-negative, at least one positive".</li>
+      <li><strong>Timestamp and determinism.</strong> <code>BACKLOG_RANKED.md</code> carries a timestamp in its
+        header, yet <code>rank</code> must give the same file for the same inputs. A run time breaks that, and every
+        run makes a diff. Using the newest input's commit date or the priorities file's date would keep both.</li>
     </ul>
   </div>
 </div>
