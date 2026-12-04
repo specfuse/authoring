@@ -156,6 +156,12 @@ registry. The registry keeps the estimate the initiative was minted on.
   inputs, same file.
 - Templates for `criteria.md` and a starter priorities file ship with the kit.
 
+## Implementation
+
+- Authoring: specfuse/authoring#215 (dossier fields, skills, `rank`, templates).
+- Core: specfuse/specfuse#265 (`theme` and `scores` on the feature-mint schema).
+- Orchestrator: specfuse/orchestrator#141 (`project/themes.yml`, membership check).
+
 ## Consequences
 
 - Estimates stay comparable across quarters: only weights move.
