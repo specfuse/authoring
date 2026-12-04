@@ -17,10 +17,13 @@ classifiers = [
   "Intended Audience :: Developers",
   "Topic :: Software Development :: Code Generators",
 ]
-dependencies = []
+dependencies = ["PyYAML>=6"]
 
 [project.scripts]
 specfuse-authoring = "specfuse.authoring.cli:_run"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
 
 [project.urls]
 Homepage = "https://github.com/Specfuse/authoring"

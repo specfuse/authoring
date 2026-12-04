@@ -83,6 +83,14 @@ OVERLAY: tuple[tuple[str, str], ...] = (
         "templates/initiative-idea-dossier.template.md",
         ".specfuse/authoring/templates/initiative-idea-dossier.template.md",
     ),
+    (
+        "templates/backlog-scoring-criteria.template.md",
+        ".specfuse/authoring/templates/backlog-scoring-criteria.template.md",
+    ),
+    (
+        "templates/backlog-scoring-priorities.template.yml",
+        ".specfuse/authoring/templates/backlog-scoring-priorities.template.yml",
+    ),
     # The docs an adopting project reads after init: the interactive flows page,
     # the component-repo guides (a component's agent reads them from the sibling
     # spec repo), and the generator release notes an upgrade brings in. The rest

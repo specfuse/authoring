@@ -1,0 +1,21 @@
+# The quarter's backlog priorities. Copy to
+# docs/product/scoring/priorities/YYYY-QN.yml in the product-specs repo, named
+# for the quarter (for example 2027-Q1.yml). The latest file by name is the
+# active one; `specfuse authoring rank` reads it. Start a new file each quarter
+# and keep the old ones: never overwrite a past quarter's weights.
+#
+# Weights are non-negative numbers; at least one must be positive. They weigh
+# the five criteria defined in ../criteria.md:
+#   score = 100 · (raw − min) / (max − min), rounded half up, where
+#   raw = ci·CI + bv·BV + tf·TF − coi·COI − r·R
+# and min/max are raw at the worst and best possible estimates.
+# Only the ratios between weights matter.
+
+objective: "<The quarter's strategic objective, in one sentence.>"
+
+weights:
+  ci: 3    # customer impact
+  bv: 3    # business value
+  tf: 2    # strategic fit
+  coi: 1   # cost of implementation (subtracted)
+  r: 1     # risk (subtracted)
