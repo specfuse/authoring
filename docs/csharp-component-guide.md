@@ -380,6 +380,8 @@ Put the rules an agent will need in the first thirty lines of `CLAUDE.md` (or `A
    ```
    and open a spec-repo PR with only the changed `.specfuse/state/<group>.json` files ([`component-repos.md` §6](component-repos.md#6-advance-the-statedir-baseline-only-from-merged-component-code)).
 
+`/specfuse:adopt-regen` (loop plugin), run in this repo, walks steps 3 to 6: it runs the contract and the gates, reviews what the contract cannot judge, plans the hand-written work from the release notes and this section's upgrade notes (§9.2 onward), and on your approval lands the PR and advances the baseline.
+
 When generated output is wrong, file it against the generator with the generated C# that is expected, never a proposed template change; the generator agent locates the template from the output shape. If the fix cannot wait, §9.1. When the spec is wrong, the component files a `specfuse:spec-issue` in the spec repo.
 
 ### 9.1 Temporary patches, until the generator is fixed

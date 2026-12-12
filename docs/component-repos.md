@@ -103,7 +103,7 @@ Commit the generator's per-group `*.generated-paths.json` path manifests too: th
    done
    ```
    The first `generate` is the kit command and the second is the generator's own command. Dropping the second one runs the jar with no command. Run any post-generation steps (§3).
-3. **Open one PR per component** containing only the regen and its required follow-ups. Review it as in §4.
+3. **Open one PR per component** containing only the regen and its required follow-ups. Review it as in §4. In the component repo, `/specfuse:adopt-regen` (the `specfuse` loop plugin component repos already install) runs this review: the contract, a semantic review, the build and tests, a plain-English summary, and the hand-written work the pinned generator's release notes call for; `adopt-regen land` then opens the PR and advances the baseline (§6) on your approval.
 4. **Merge each component PR.**
 5. **Advance the changelog baseline** in the spec repo (§6).
 
