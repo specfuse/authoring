@@ -1540,7 +1540,7 @@ x-classification:
 | `sensitive` | Business-confidential data | Same snapshot/AI-access rules as `pii`. Triggers heightened audit logging on read. |
 | `confidential` | Business-confidential, not personally identifying | Same snapshot/AI-access rules as `sensitive`. May co-occur with `exposed` when shown to an entitled viewer. |
 | `financial` | Monetary amounts, balances, settlement data | Heightened audit logging. May co-occur with `exposed` — a customer seeing their own invoice total is exactly that. |
-| `credential` | Secrets that authenticate a principal | Never safe to return. MUST NOT co-occur with `exposed`. Requires `writeOnly` or `x-internal-only` (`PROTECTION_CREDENTIAL_REQUIRES_WRITE_ONLY`, ERROR, still so at generator `0.28.0`; `clabonte/generator#3616`), so it does not fit a **third-party secret the tenant stores in order to read it back**, such as the password for a supplier's website. Classify that one `confidential`, and declare its protection yourself, because `confidential` carries no `law25` floor that forces it: `atRest: encrypted`, a whole-value mask `masking: { first: 0, last: 0 }`, and an `unmask` rule naming who may read it. |
+| `credential` | Secrets that authenticate a principal | Never safe to return. MUST NOT co-occur with `exposed`. Requires `writeOnly` or `x-internal-only` (`PROTECTION_CREDENTIAL_REQUIRES_WRITE_ONLY`, ERROR, still so at generator `0.30.0`; `clabonte/generator#3616`), so it does not fit a **third-party secret the tenant stores in order to read it back**, such as the password for a supplier's website. Classify that one `confidential`, and declare its protection yourself, because `confidential` carries no `law25` floor that forces it: `atRest: encrypted`, a whole-value mask `masking: { first: 0, last: 0 }`, and an `unmask` rule naming who may read it. |
 | `cardholder` | Cardholder data (PAN and equivalents) | Never safe to return. MUST NOT co-occur with `exposed`. |
 | `sad` | PCI Sensitive Authentication Data (CVV, track, PIN block) | Never safe to return, and MUST NOT be retained after authorisation. MUST NOT co-occur with `exposed`. |
 | `untrusted` | **From generator `0.24.0`.** Authored outside the tenant's authenticated principals, such as free text a customer typed | **Mark a field when ANY ingestion path can fill it with text written outside the tenant's signed-in users**: an inbound email's subject, an uploaded file's name. Text your own staff type does not qualify, even free text. Most entities have a `notes` field, so that reading would make every write tool confirm, and a gate that always fires gets switched off. States provenance, nothing about protection. It does not satisfy `PII_FIELD_MISSING_CLASSIFICATION`: an `email` classified only `[untrusted]` is still reported, so write `[pii, untrusted]`. `PROTECTION_ATREST_REQUIRED` still applies, so declare `x-protection.atRest` beside it. It triggers no snapshot acknowledgement and no retention requirement on its own (`[pii, untrusted]` still does). Inherited by a derived DTO like any token, and also accepted at `x-entity.valueObjects.<p>.classification`. |
@@ -2535,6 +2535,60 @@ Generator-managed fields (`id`, the audit pair, `version`) and the parent key bo
 **Projections move with the source.** Turning a nullable property into a `required` one filled by `x-populate-from` must make the matching `Basic*` projection and event snapshot non-nullable in the same change. Otherwise `PROJECTION_NARROWS_NULLABILITY` / `PROJECTION_STRICTER_THAN_SOURCE` fire.
 
 **Migration.** A NOT NULL constraint on a column that was nullable fails on any existing row that holds `null`. Backfill those rows first.
+
+### 1.12 String length and format: `x-unbounded`, `info.x-defaults` (generator `0.29.0`)
+
+**Purpose**: Makes every string's length an explicit decision, and makes a declared `format` a contract the server enforces.
+
+**Length.** A string with no `maxLength` is limited to 255 characters, as before. From `0.29.0` `validate` says so, once per schema (`STRING_MAX_LENGTH_DEFAULTED`, WARNING). Three ways to answer it:
+
+```yaml
+info:
+  x-defaults:
+    stringMaxLength: 500        # the limit for every string with no maxLength
+```
+
+```yaml
+notes:
+  type: string
+  x-unbounded: true             # no limit: nvarchar(max) / Text
+```
+
+or a `maxLength` on the property itself, which always wins. `info.x-defaults` and `x-unbounded` apply to C#, Python and Dart. **No column changes unless the spec opts in**: the default stays 255 until you set `stringMaxLength`. `x-unbounded` is not `x-protection.unbounded` (§1.5): that one is a review signal on an encrypted property, this one sets the column.
+
+**Indexes.** SQL Server cannot index a key over 850 `nvarchar` characters or an `nvarchar(max)` column. From `0.29.0` a string the generator indexes that is unbounded or longer than 850 is an ERROR: measured at `0.30.0` on a `uniqueBy` member and a `filterableProperties` member. A string that is only searchable, or a value-object member indexed only through `defaultQueryable`, `queryable` or search, raises nothing and loses its index instead (measured: a searchable-only `maxLength: 900` passes `validate`), so author the EF migration that drops it.
+
+**Formats.** A C# request DTO string declaring `email`, `idn-email`, `hostname`, `idn-hostname`, `ipv4`, `ipv6`, `uri` (or `url`), `iri`, `uri-reference`, `iri-reference`, `uri-template`, `time`, `duration`, `json-pointer`, `relative-json-pointer`, `regex`, `char`, `date-time-local`, `time-local`, `http-date`, `media-range`, `bcp47`, `iso3166-alpha2`, `iso3166-alpha3`, `iso4217` or `e164` carries a generated validation attribute, so a value that breaks it answers 400, keyed by the field. **A value that used to be stored is now refused**: check what clients send before regenerating. The attributes come from `domainModel`, so a group registering `apiModel` needs a Domain group that registers it. Generated test data seeds a valid value for each format. Any other format is accepted as any string and reported (`STRING_FORMAT_NOT_ENFORCED`); constrain such a value with `pattern`.
+
+| Code | Severity | Fires when |
+|---|---|---|
+| `STRING_MAX_LENGTH_DEFAULTED` | WARNING | A schema has strings with no `maxLength`, no `x-unbounded` and no `info.x-defaults.stringMaxLength`. One finding per schema, naming the members |
+| `STRING_FORMAT_NOT_ENFORCED` | WARNING | A string declares a `format` the generated code does not enforce |
+| `STRING_UNBOUNDED_WITH_MAX_LENGTH` | ERROR | A property declares both `x-unbounded: true` and `maxLength`. Remove one |
+| `STRING_INDEX_KEY_UNBOUNDED` | ERROR | An indexed string declares `x-unbounded: true`. Replace it with a `maxLength` of at most 850 |
+| `STRING_INDEX_KEY_TOO_LONG` | ERROR | An indexed string's length is over 850 |
+| `X_DEFAULTS_INVALID` | ERROR | `info.x-defaults.stringMaxLength` is not a positive integer |
+
+Measured at `0.30.0`: the kit's `hello-orders` reports `STRING_MAX_LENGTH_DEFAULTED` on 14 schemas and a fresh `init` scaffold on one. The kit's Spectral rulesets accept both keys. See the generator's `docs/STRING-CONSTRAINTS.md`.
+
+### 1.13 x-tenant-timezone and x-time — local time in MCP results (generator `0.30.0`)
+
+**Purpose**: Names where a tenant's time zone lives, so MCP tools can answer in the tenant's local time beside UTC.
+
+**Scope**: `x-tenant-timezone: true` goes on **one** string property of the tenant or sub-tenant entity that holds an IANA zone id (`America/Toronto`). `x-time: floating` goes on a `date-time` property that is a wall-clock value with no zone.
+
+```yaml
+Restaurant:
+  x-entity: { type: aggregate }
+  properties:
+    timezone:
+      type: string
+      maxLength: 64
+      example: America/Toronto
+      x-tenant-timezone: true
+```
+
+With the marker, a tool scoped to that tenant keeps each `date-time` in UTC and adds a `<name>Local` twin plus one `localTimeZone: { id, status }` at the result root. `x-time: floating` keeps a property out of the twins. REST is unchanged, and a spec with no marker generates byte-identical tools. The MCP behaviour, the `status` values and the `MCP_TENANT_TIMEZONE_*` findings are in `Project_File.md` §1.5. The marker on a non-string or on an entity that is neither tier is `MCP_TENANT_TIMEZONE_MISPLACED`; on two properties of one tier, `MCP_TENANT_TIMEZONE_AMBIGUOUS`.
 
 ---
 
@@ -4222,7 +4276,7 @@ x-method-name: CancelOrder        # imperative form of OrderCancelled
 
 **Scope**: A header property in a message's `headers`, usually through a trait. Traits apply in order, and the message's own `headers` win.
 
-**Roles** (closed): `eventId`, `eventVersion`, `messageType`, `correlationId`, `causationId`, `traceparent`, `userId`, `tenant`, `subTenant`, `aggregateId`, `aggregateType`, `aggregateVersion`, `producedAt`.
+**Roles** (closed): `eventId`, `eventVersion`, `messageType`, `correlationId`, `causationId`, `traceparent`, `userId`, `agentId`, `changeReason`, `tenant`, `subTenant`, `aggregateId`, `aggregateType`, `aggregateVersion`, `producedAt`. `agentId` and `changeReason` are from generator `0.29.0`: they carry a write's `X-Agent-Id` / `X-Change-Reason` (`API_Handbook.md` §16, "Change Descriptions") onto the event, and a generated C# worker handler passes them on to the events it raises in turn. Through `0.28.0` either value is `ASYNC_ENVELOPE_ROLE_UNKNOWN`.
 
 ```yaml
 headers:

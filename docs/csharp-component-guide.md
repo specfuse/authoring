@@ -238,7 +238,7 @@ From generator 0.22.0, also call `TestSeed.SeedSpareParents(context)` from `Ensu
 
 **Fixed in generator 0.26.0.** Through 0.25.0, on a relational provider the call could fail the whole seed, because a spare repeated its builder's values and hit a unique index on the parent itself (`clabonte/generator#3366`), and a create test naming `TestSeed.Spare<Parent>Id` could answer 403 for a tenant-scoped role whose token did not reach the spare (`clabonte/generator#3365`). From 0.26.0 each spare keeps its own `uniqueBy` tuples distinct, the creates keep their route on the seeded parent, and the spare set follows the spec's tuples. Regenerate the test project, then drop any parents you pre-added as a workaround and any 403 rows you baselined as known failures.
 
-**From generator 0.28.0, `CreateHttpClient` can read the spare parent a test acts under** (`clabonte/generator#3509`). A create whose `uniqueBy` tuple holds only its owner key (one `TipPolicy` per restaurant) still runs under `TestSeed.Spare<Parent>Id`, and a token scoped to the seeded parent is refused with 403 before the create runs, whatever you seed. Each such test now opens `using var spareRestaurantScope = TestParentScope.Use("Restaurant", TestSeed.SpareRestaurantId);` before it creates its client. `TestParentScope` is a generated supporting file of `apiFunctionalTest`. Opt-in: have `CreateHttpClient` read `TestParentScope.IdOf("Restaurant")` (null outside a scope) and name that parent in the token it issues. A base that does not read it behaves as before, and those rows stay red.
+**From generator 0.28.0, `CreateHttpClient` can read the spare parent a test acts under** (`clabonte/generator#3509`). A create whose `uniqueBy` tuple holds only its owner key (one `TipPolicy` per restaurant) still runs under `TestSeed.Spare<Parent>Id`, and a token scoped to the seeded parent is refused with 403 before the create runs, whatever you seed. Each such test now opens `using var spareRestaurantScope = TestParentScope.Use("Restaurant", TestSeed.SpareRestaurantId);` before it creates its client. `TestParentScope` is a generated supporting file of `apiFunctionalTest`. Opt-in: have `CreateHttpClient` read `TestParentScope.IdOf("Restaurant")` (null outside a scope) and name that parent in the token it issues. A base that does not read it behaves as before, and those rows stay red. From `0.29.0` the scope is opened only in the tests whose request binds the spare parent; the anonymous and forbidden-role tests, which send to the seeded parent, no longer open it (`#3678`).
 
 Also from 0.22.0, the generated service unit tests assert what each emitted event carries and the exact set of events an update emits, including `x-trigger-when` transitions. A red service test after a regen means the service emits something other than what the spec implies, not a flaky test: fix the service, there is no opt-out. Events now carry the acting user: generated controllers and worker handler bases enter `EventActorScope`, so `EventEnvelope.UserId` is filled. Hand-written code that emits on behalf of a user outside those entry points (a hand-written endpoint, a hub, a background service) wraps the work in `using var _ = EventActorScope.Enter(userId);` with the domain user id.
 
@@ -542,6 +542,46 @@ No migration. What hand-written code and tests can see:
 - **`TestSeed` rows carrying the tenant key all name the seeded tenant.** A seeding hook that re-tenanted rows by hand can go.
 - **Functional tests send a real value for a required enum query parameter or header**, and a scenario test whose workflow input defaults to a date token resolves it at run time (`Arazzo_Handbook.md` §8.4).
 - **MCP:** a successful preview's summary opens with `Preview only, nothing was saved.`; composites may declare `output:` (`Project_File.md` §1.5). A tool backed by an application read model still returns no data.
+
+### 9.7 Upgrading to generator 0.29 and 0.30
+
+The kit pins `0.30.0` directly from `0.28.0`, so this section covers `0.28.1`, `0.29.0` and `0.30.0`. **Two of the changes need an EF migration and a deploy order.** Read the generator's `docs/ASYNC-WRITE-PATH-MIGRATION.md` before regenerating; it has the rename table.
+
+**Migrations and deploy order**
+
+- **Enum members of a flattened (`OwnsOne`) value object are stored as their wire string** (`#3758`). Each such column moves from `int` to `nvarchar(32)`. In the scaffolded migration, replace each `AlterColumn` of an affected column with `migrationBuilder.ConvertEnumOrdinalColumnToWireString<TEnum>(table, column, nullable: …)` (from `EnumOrdinalMigrationExtensions`, in `EnumValueConverter.g.cs`); the plain `AlterColumn` would leave `2` as `'2'`. Ship the migration in the release that ships this regen, with no enum member inserted, removed or reordered in the same regen. Once every pod runs the new release, run `ConvertEnumOrdinalStringsToWireString<TEnum>(table, column)` once per column to convert the digits an old pod wrote during the rollout. **Not additive:** the previous release cannot read the converted column.
+- **`ScheduledJobRun` gains three nullable columns** (`LastSucceededAt`, `ConsecutiveFailures`, `LastFinishedAt`). Apply that migration first, then deploy the regenerated code; against an unmigrated table every tick fails. A hand-written `IScheduledJobGuard` or `IScheduledJobWatermark` still compiles (the new members have default implementations) but records nothing until you implement them, and a mock of `IScheduledJobGuard` that sets up only `TryBeginAsync` may stop running the tick body.
+- **A searchable string longer than 850, or unbounded, loses its index.** Author the migration that drops it (`Vendor_Extensions.md` covers `x-unbounded` and `info.x-defaults.stringMaxLength`).
+
+**The asynchronous write path (`0.30.0`)**
+
+- Every service, application-service, repository and unit-of-work method that does I/O has an `…Async` twin, and generated callers use it. Write actions are `async Task<IActionResult>`. A test that mocks or verifies a sync member no longer sees the call. A hand-written implementer of `IBaseRepository`, `I{Entity}Repository` or `IUnitOfWorkTransaction` must add the async members (no default).
+- The sync members are deprecated in doc comments only: `0.30.0` raises no new warning, `0.32.0` adds `[Obsolete]`, `0.34.0` removes them. A sync `…Core` override still runs. Move to the async names before `0.32.0` if you build with `-warnaserror`.
+- A hand-written `SaveChangesAsync(CancellationToken)` on a repository now hides the generated one (CS0108). Delete it in the regen commit.
+- A sync `SaveChanges` with no ambient transaction no longer dispatches events inline: register `eventRuntimeFunctions` or `eventRuntimeHosted`, or the outbox rows stay `Pending`.
+- SQL Server retry-on-failure is on by default (`Database:RetryOnFailure`). A transient failure answers **503 with `Retry-After`** (MCP: `service_unavailable`) under `ValidateOnlyTransactionFilter`; hosts without it register `TransientFailureExceptionFilter`.
+
+**Other breaking changes**
+
+- **Declared string formats are enforced** (`email`, `uri`, `e164`, `iso4217` and twenty more): a request DTO member gets a validation attribute, so an invalid value that used to be stored answers 400. `apiModel` needs a Domain group registering `domainModel`.
+- **`ScenarioPrincipals.TenantAwareFactory` takes a `ScenarioPrincipalEnvelope`** (`0.29.0`). A test host that assigned its own factory reads role, tenant ids, identity and subjects off the envelope.
+- **MCP structured content uses the host's MVC JSON options** (`McpJson.g.cs`), so a nested value object reaches the client in camelCase, as REST writes it.
+- **Functions host:** `ConfigureServiceBusSubscriptionsAsync` also reads `AzureServiceBus:ConnectionString:fullyQualifiedNamespace`; with that key and no connection string it needs a registered `TokenCredential`, or the host fails at startup.
+- **A value object's optional nested value object starts as `null`**, not `Empty`; the generated unit test `Empty_NestedVO_<Name>_ShouldAlsoBeEmpty` becomes `Empty_OptionalNestedVO_<Name>_ShouldBeNull`.
+
+**New opt-in artifacts**
+
+- **Idempotency:** `idempotencyRuntime` (Domain), `idempotencyRuntimeApi` (API), `idempotencyRuntimeImpl` (Infrastructure) and `idempotencyRuntimeFunctions` (Functions or generic host) make `Idempotency-Key` replay the original result. Call both `AddIdempotencyStore()` and `AddIdempotency()`, and write the `IdempotencyRecords` migration (the column list is in the generator's `docs/IDEMPOTENCY.md`). The generated Domain types replace a hand-written `IIdempotencyStore` and `IdempotencyRecord` in the same namespace. `idempotencyConformanceTest` (Test group) replaces a hand-written filter test.
+- **`efModelDriftTest`** (Test group) fails when the EF model has changes no migration captures. It needs the migrations in the `DbContext`'s assembly.
+
+**Fixes you may have patched around.** Re-run `scripts/apply-gen-patches.sh` and retire each patch that reports `already present` (§9.1):
+
+- CS0246 on a read assigned to no aggregate in a pillar-filtered group (`#3633`; drop the `<Compile Remove>`), CS0738 on a nullable tenant key (`#3706`), CS0234 on an MCP tool or composite over a `Basic*`/`New*`/`Update*` model (`#3740`, `#3742`), CS0826 on an empty array in a scenario body (`#3773`), CS0246 in a deprecation shim after a deleted context type (`#3777`).
+- An optional request body (`required: false`) no longer answers 415 without a body (`#3728`); a weakened `W/"…"` ETag passes `If-Match` (`#3734`), so middleware that stripped `W/` can go.
+- Generated tests: a top-level array body posts its items (`#3747`), a `$response.body#/<array>/<n> == null` past the end passes (`#3688`), a create body seeds its unique members per call (`#3752`, drop the `x-sample` workaround), and `TestParentScope` is opened only where the spare parent is bound (`#3678`).
+- SoftDelete query filters name only direct parents (`#3667`): deep lookups stop recompiling over every ancestor. No migration.
+- **`MaskFill.StringFill`** replaces `DateMask.StringFill`, which still compiles but will be removed. Switch hand-written references.
+- **MCP:** a tool over an application read model returns the model, less the members the read policy keeps unreadable (`#3677`); `tools/list` shows a caller only the tools its scopes allow (`#3573`); tools can return restaurant-local `<name>Local` time twins (`Project_File.md` §1.5).
 
 ## 10. The audit checklist
 
