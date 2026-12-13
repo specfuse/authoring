@@ -773,6 +773,8 @@ Content-Type: application/json
 
 **`If-Match: *` from an ordinary caller** → 412 Precondition Failed. From generator `0.15.0`, the generated C# gate accepts RFC 7232's wildcard from two callers only: a system caller (`CallerContext.ForSystem(...)`, which is what a worker uses) and a caller holding a role that the mapping-form `info.x-roles` marks `superuser: true` (`Vendor_Extensions.md` §3.1). The role is matched by name, case-sensitive, against the caller's roles. Every other caller gets the gate's ordinary `412`, with a message saying the wildcard is reserved, and must send the `ETag` of its last read. If the registry marks no role `superuser`, which includes a list-form registry, only system callers may send the wildcard. This is a declared deviation from RFC 7232. Without it, one character would let any client opt out of lost-update protection, silently. It applies to every generated gate: the domain-service update, replace and delete, their related-entity forms, and `{Tag}ApplicationServiceBase`. Through `0.14.0` every authenticated caller could send `*`. The spec does not change. Do not describe `*` as a value clients may send in the `If-Match` parameter's `description`. The generated functional test `{Operation}_WithWildcardIfMatch_ShouldSucceed` is renamed `{Operation}_WithWildcardIfMatch_ShouldReturn412`, and asserts `412` unless its client role is a superuser.
 
+**A weak `ETag` from an intermediary still matches** (generator `0.29.0`, C#). A CDN or proxy that compresses a response may turn `ETag: "abc"` into `W/"abc"`, and the client echoes what it received. The generated gates read `If-Match` as an RFC 9110 entity-tag list, ignore the `W/` prefix, and match when any listed tag is current; the conditional read answers `304` to a weakened tag, and `If-None-Match: *` answers `304` for an existing resource. A stale tag still answers `412` whatever its prefix, and `If-Match: *` keeps the rule above. Hand-written middleware that strips `W/` can go (`clabonte/generator#3734`).
+
 **A `DELETE` that declares `If-Match` and `412` is gated like the `PATCH` on the same path.** From generator `0.15.0` this includes a `204` `DELETE` with no body on an `optimistic` child entity addressed by its own id, for example `DELETE /lines/{lineId}`, where the path carries no aggregate key. Through `0.14.0` nothing generated compared the header on that shape. The controller bound it, a stale or wildcard `If-Match` deleted the row, and `validate` reported nothing: measured on the generator's own regression fixture, the shape raises no `CONCURRENCY_PRECONDITION_UNENFORCED` on either version. The generated `{Tag}ApplicationServiceBase` now reads the child through its parent's repository and applies the missing, wildcard and stale checks before `Delete{X}Core`. **C# migration:** a hand-written class deriving from that base renames its `public void Delete{X}(...)` to `protected override void Delete{X}Core(...)` (`CS0534` names each one). A tag whose base gains a repository constructor parameter must forward it in its `base(...)` call.
 
 #### AI Agent Recovery Pattern
@@ -1183,11 +1185,14 @@ Other errors still apply as per earlier guidance:
 - **409 Conflict** (business/state conflict, not ETag) — see section 2.1 below
 - **422 Unprocessable Entity** (the request's own content cannot be acted on, whatever the stored state) — narrow; declare it only where a handler raises it, see section 2.2 below
 - **412 Precondition Failed** (`If-Match` mismatch — a *missing* `If-Match` is a `400`, see section 2)
-- **415 Unsupported Media Type**
+- **415 Unsupported Media Type**. From generator `0.29.0` an operation whose `requestBody` declares `required: false` binds a body-less call as `null` instead of answering `415` before the action runs (C#, `clabonte/generator#3728`). A required body is unchanged.
+- **400 Bad Request** for a value that breaks a declared string `format`. From generator `0.29.0` the C# request DTOs enforce most formats, so a malformed `email`, `uri` or `e164` that used to be stored is refused, keyed by the field (`Vendor_Extensions.md` §1.12).
 
 **Unknown fields in requests**: ignored at all nesting levels; on 2xx responses server may include `X-Ignored-Fields`/`X-Ignored-Params`.
 
 **Idempotency-Key for POST** creates; replay prior result on retries.
+
+> **The generated C# server honours the key from generator `0.29.0`, once you register the runtime.** Through `0.28.0` the header was bound and ignored. Register `idempotencyRuntime` (Domain group), `idempotencyRuntimeApi` (API), `idempotencyRuntimeImpl` (Infrastructure) and, for the purge timer, `idempotencyRuntimeFunctions`; call `AddIdempotencyStore()` and `AddIdempotency()`, and author the `IdempotencyRecords` migration (the generator's `docs/IDEMPOTENCY.md`). Then every operation declaring the header records its 2xx result in the write's transaction and replays it with `Idempotency-Replayed: true`. The same key on the same operation with a different request answers `422`; on another operation it is a miss and runs. Records are kept 24 hours. Without the artifacts nothing changes.
 
 ### 2.1) 409 Conflict - Business Rule Violations
 
@@ -1459,6 +1464,7 @@ Through generator `0.14.0`, the generated C# `UnprocessableEntityException` desc
 ## 6) Data formats & localization
 
 - Timestamps: ISO-8601 UTC with `Z` (e.g., `2025-09-15T16:05:23Z`). Inputs with offsets are normalized to `Z`.
+- Strings: give every string a `maxLength`, or set a project default with `info.x-defaults.stringMaxLength`; mark a deliberately unlimited one `x-unbounded: true`. A declared `format` is enforced by the generated C# server from generator `0.29.0`, so pick it as a contract, not a hint. See `Vendor_Extensions.md` §1.12.
 - Money: integers in minor units `{ amount: 1099, currency: "USD" }`.
 - Arrays are never `null` (use `[]`). Omit optional fields when absent.
 - `Accept-Language`: localizes human-readable messages; data remains language-agnostic.
@@ -1470,7 +1476,7 @@ Through generator `0.14.0`, the generated C# `UnprocessableEntityException` desc
 - Echo `X-Request-Id` (generate if missing).
 - Support W3C `traceparent` propagation.
 - Rate limit headers on rate-limited routes: `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`.
-- Include `Retry-After` on `429`/`503`.
+- Include `Retry-After` on `429`/`503`. From generator `0.30.0` the C# server answers a transient database failure that its retries could not absorb with `503` and `Retry-After` (MCP tools answer `service_unavailable`), instead of reaching the host's exception middleware. SQL Server retry-on-failure is on by default (`Database:RetryOnFailure`). A client retries with the same `Idempotency-Key` where the operation takes one.
 
 ---
 
@@ -3161,6 +3167,7 @@ parameters:
 - Server stores key + result for 24 hours
 - Identical key returns cached result
 - Required on: POST operations (recommended on PUT/PATCH)
+- Generated C# server: honoured from generator `0.29.0` once the idempotency runtime is registered; see the note in §2 under "Idempotency-Key for POST"
 
 #### 3. Change Descriptions
 **Purpose**: Enables audit trails and explainable AI actions.
@@ -3181,6 +3188,8 @@ parameters:
       type: string
     description: "Identifier of the AI agent making this change"
 ```
+
+From generator `0.29.0` a write's `X-Agent-Id` and `X-Change-Reason` land on the outbox row of every event it raises and in the `ILogger` scope (`AgentId`, `ChangeReason`) of the controller, MCP tool and worker handler. They reach the event on the wire only when the message trait binds the `agentId` and `changeReason` roles (`AsyncAPI_Handbook.md` §2.1). Python reads them from the envelope but does not yet write or propagate them.
 
 #### 4. Enhanced Conflict Detection
 **Purpose**: Provides detailed conflict information for intelligent resolution.

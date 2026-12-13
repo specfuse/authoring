@@ -24,6 +24,64 @@ Newest first. An entry is **pending** until the kit release that pins it is publ
 | **Tracked issues** | you were waiting on a fix |
 | **Kit changes** | you want to know what moved in the handbooks, rules and tooling |
 
+## 0.30.0
+
+**Status: pending.** To be pinned by kit `v0.37.0` (jar sha256 `5899aa2c…5872931737c`; full record in [`compatibility.md`](https://github.com/specfuse/authoring/blob/main/compatibility.md) §65). Generator release date: 2026-12-13. This entry also covers `0.28.1` and `0.29.0`, which the kit did not pin.
+
+### Before you regenerate
+
+**Spec authors.** `hello-orders` and a fresh scaffold validate with 0 errors. What can change:
+
+- **New WARNING `STRING_MAX_LENGTH_DEFAULTED`**, once per schema whose strings declare no `maxLength`; such a string is limited to 255 characters, as before. Set `info.x-defaults.stringMaxLength`, declare `maxLength`, or mark a string `x-unbounded: true` (`Vendor_Extensions.md` §1.12). Four new ERRORs guard those keys (`STRING_UNBOUNDED_WITH_MAX_LENGTH`, `STRING_INDEX_KEY_UNBOUNDED`, `STRING_INDEX_KEY_TOO_LONG`, `X_DEFAULTS_INVALID`), and `STRING_FORMAT_NOT_ENFORCED` warns about a format the generator does not check.
+- **Declared string formats are enforced in C#.** A member declaring `email`, `uri`, `e164`, `iso4217` or one of twenty other formats answers 400 on an invalid value that used to be stored. Check that every `format` you declare is the one you mean.
+- **MCP manifests: `MCP_RESPONSE_FIELD_NOT_ON_RESULT` (ERROR).** A `fieldSet` or `responseFields` member the entity has but the bound operation's result type lacks (a `Basic*` list item) used to validate and always return null. Add the member to the returned type, drop it from the selection, or bind an operation that returns the entity (`Project_File.md` §1.5).
+- **Enum members inside a flattened value object are stored as strings.** Reordering such an enum no longer changes stored rows, but the regen needs a migration (below).
+
+**API clients (C#)**
+
+- **`Idempotency-Key` is honoured** where the component registers the idempotency runtime: a retry returns the original result with `Idempotency-Replayed: true`; the same key with a different request answers 422 (`API_Handbook.md` §2).
+- **A transient database failure answers 503 with `Retry-After`** (MCP: `service_unavailable`). Retry with the same idempotency key.
+- **An optional request body may be omitted** without a 415, and a weakened `W/"…"` ETag passes `If-Match`; `If-None-Match: *` answers 304 for an existing resource.
+- **MCP:** a value object inside a tool result uses REST's camelCase names; `tools/list` shows a caller only the tools its scopes allow; a tool over an application read model now returns it, less the members the read policy keeps unreadable.
+
+**C# component repos.** [`csharp-component-guide.md`](csharp-component-guide.md) §9.7 has the list. Read it before regenerating; two changes need a migration and a deploy order:
+
+- **The write path is asynchronous.** Generated callers use `…Async`; a hand-written implementer of `IBaseRepository`, `I{Entity}Repository` or `IUnitOfWorkTransaction` must add the async members; a hand-written `SaveChangesAsync` now hides the generated one (CS0108). Sync members are deprecated in doc comments only: `[Obsolete]` arrives in `0.32.0`, removal in `0.34.0`. Retry-on-failure is on by default.
+- **Enum columns of a flattened value object move from `int` to `nvarchar(32)`.** Use `ConvertEnumOrdinalColumnToWireString` in place of the scaffolded `AlterColumn`, then `ConvertEnumOrdinalStringsToWireString` once the rollout ends. Not additive.
+- **`ScheduledJobRun` gains three nullable columns.** Migrate first, then deploy.
+- **`ScenarioPrincipals.TenantAwareFactory` takes a `ScenarioPrincipalEnvelope`**; a host assigning its own factory must change.
+- **Many compile fixes** (CS0246, CS0738, CS0234, CS0826). Re-run `apply-gen-patches.sh` and retire each patch that reports `already present`.
+
+**Python components.** A Tier 0 aggregate root (`aiAccess.operations: []`) no longer gets read methods on its AI repository; hand-written calls to `get_<root>` there stop resolving. Enum members of a flattened value object map as `String(32)`.
+
+**Dart/Flutter apps.** A form with an optional field gets an `accepts every optional field empty` test; the unreachable `minLength: 1` check is gone. Regenerate.
+
+### Known issues
+
+- **A `draft` Arazzo scenario still gets its test (`clabonte/generator#3613`).** See `Arazzo_Handbook.md` §10.2.
+- **Chain-owned events carry no tenant header (`#3295`).** Unchanged; see `AsyncAPI_Handbook.md`.
+- **Under `encryption.keyScope: tenant`, a field two or more `belongsTo` hops below the tenant cannot be encrypted (`#3372`).** Unchanged; see `Project_File.md` §15.
+- **MCP local-time twins are verified on fixtures only,** not on a real consumer (`#3779`, `#3782`, `#3783`, `#3784`).
+
+### New in the spec
+
+- **Strings:** `info.x-defaults.stringMaxLength` and `x-unbounded: true` (`Vendor_Extensions.md` §1.12).
+- **MCP local time:** `x-tenant-timezone: true` on a string property of the tenant or sub-tenant names its IANA zone; tools scoped to that tenant add a `<name>Local` twin to each `date-time` and a `localTimeZone` member. `x-time: floating` opts a wall-clock `date-time` out (`Vendor_Extensions.md` §1.13). New findings `MCP_TENANT_TIMEZONE_MISPLACED`, `MCP_TENANT_TIMEZONE_AMBIGUOUS`, and the WARNINGs `MCP_TENANT_TIMEZONE_SOURCE_MISSING` and `MCP_TENANT_TIMEZONE_EXAMPLE_NOT_IANA` (`Project_File.md` §1.5).
+- **Scenario subjects:** `authorization.claims.subjects` in the project file and Arazzo `x-actors.<actor>.subjects` let an `Employee` actor carry its employee id. New ERRORs `ARAZZO_ACTOR_SUBJECT_UNDECLARED`, `ARAZZO_ACTOR_SUBJECT_UNRESOLVED`, `AUTHORIZATION_SUBJECT_ENTITY_UNKNOWN` and `AUTHORIZATION_SUBJECT_KEY_COLLISION` (`Project_File.md` §16, `Arazzo_Handbook.md` §4.6).
+- **Event envelope:** `x-envelope` gains the roles `agentId` and `changeReason`; a write's `X-Agent-Id` and `X-Change-Reason` travel with its events once the trait binds them (`Vendor_Extensions.md` §12.2, `AsyncAPI_Handbook.md`).
+
+The vendor-extension vocabulary gains `x-unbounded` and the two `x-envelope` roles. `x-tenant-timezone`, `x-time` and `info.x-defaults` are read by the jar but not listed by its `extensions` command. The kit's rulesets accept all of them unchanged.
+
+### Tracked issues
+
+Fixed: `clabonte/generator#3677` (read-model MCP tool returned no data), `#3689` (scenario `Employee` actor had no employee id) and `#3743` (field set member missing from the result type), plus the `tools/list` half of `#3573`. Still open: `#3295`, `#3372`, `#3613`, `#3615`, `#3616`, `#3618`, `#3619`, and the refusal half of `#3573`.
+
+### Kit changes
+
+- Handbooks: the new string, local-time, subject and envelope keys; the read-model gap closed; pin-tied notes carried to `0.30.0`.
+- `csharp-component-guide.md`: the 0.29/0.30 upgrade (§9.7) and the narrower `TestParentScope` (§4).
+- Ships with the backlog scoring work (#215): `specfuse authoring rank`, and `track`, `theme` and `scores` in ideation and intake. Validating that front matter needs `specfuse-orchestrator` ≥ `0.11.0`.
+
 ## 0.28.0
 
 **Status: published.** Pinned by kit `v0.36.0` (released 2026-12-02) (jar sha256 `b00d3043…1250a40e`; full record in [`compatibility.md`](https://github.com/specfuse/authoring/blob/main/compatibility.md) §64). Generator release date: 2026-12-02.
