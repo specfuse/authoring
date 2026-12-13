@@ -26,7 +26,7 @@ Newest first. An entry is **pending** until the kit release that pins it is publ
 
 ## 0.30.0
 
-**Status: pending.** To be pinned by kit `v0.37.0` (jar sha256 `5899aa2c…5872931737c`; full record in [`compatibility.md`](https://github.com/specfuse/authoring/blob/main/compatibility.md) §65). Generator release date: 2026-12-13. This entry also covers `0.28.1` and `0.29.0`, which the kit did not pin.
+**Status: published.** Pinned by kit `v0.37.0` (released 2026-12-13) (jar sha256 `5899aa2c…5872931737c`; full record in [`compatibility.md`](https://github.com/specfuse/authoring/blob/main/compatibility.md) §65). Generator release date: 2026-12-13. This entry also covers `0.28.1` and `0.29.0`, which the kit did not pin.
 
 ### Before you regenerate
 
