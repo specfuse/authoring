@@ -92,16 +92,30 @@ Out of scope:
 
 ### 1. Gather
 
-State intent: "I will groom the initiative backlog (N ideas)." Read every index row,
-every dossier (state, `state_changed`, `bundles`/`bundled_into`, `graduated_to`/`started`), and the orchestrator
-roadmap/registries.
+State intent: "I will groom the initiative backlog (N ideas)." **Start from
+`specfuse authoring status --json`** (pass `--orchestrator` when the orchestration repo
+was given explicitly). It is read only, and it is the same report coordinators read
+(`docs/coordinator-contract.md`). Take from it, without re-deriving them:
 
-**Ages.** An idea's age in its state is measured from `state_changed`, which every
-skill that changes `state` rewrites (`docs/coordinator-contract.md`). When it is
-missing or `null`, fall back to the newest dated `Decision log` line, then to the
-file's last commit (`git log -1 --format=%cI -- <dossier>`), and say which source
-each age came from. `state_changed` is stored in UTC; **show every time in the
-reader's local time zone**, with the age (`shaping since 3 Dec 2026, 09:14 — 16 days`).
+- the funnel, and each in-flight idea's `since` / `since_source` / `age_days`;
+- its open `blocking_questions` and `readiness` done/total;
+- its `decision_owed`: `mint` is the `ready-to-mint` list, `park` names the `stale`
+  candidates (whether each really is stale stays your judgment), `answer` names the
+  ideas held by a blocking question;
+- `initiatives` (whether the orchestration repo resolved), and `problems`, each of
+  which the report carries.
+
+If the command is missing (a kit older than 0.38.0), say so and read the dossiers by
+hand as below. Then read what the judgment classes need and the report does not
+carry: every index row, every dossier's `bundles`/`bundled_into`, `graduated_to`/`started`,
+and the orchestrator roadmap/registries.
+
+**Ages.** An idea's age in its state is `status`'s `since`: its `state_changed`, which
+every skill that changes `state` rewrites, or an estimate when that is missing (the
+newest `Decision log` date, then the dossier's last commit). Say when an age is an
+estimate, from `since_source`. Times in the JSON are UTC; **show every time in the
+reader's local time zone**, with the age (`shaping since 3 Dec 2026, 09:14 — 16 days`),
+and a `decision_log` estimate as a date only.
 
 > **When the orchestrator is not reachable, degrade — do not stop.** Those reads
 > are read-only, and only one triage class depends on them: `overtaken` (idea
@@ -162,7 +176,8 @@ purpose realized — then the grouped ranking.
 
 ## Version
 
-**v0.4.** Eighteen triage classes. v0.4 ages ideas from `state_changed` and shows times
+**v0.4.** Eighteen triage classes. v0.4 builds its mechanical classes on
+`specfuse authoring status --json`, ages ideas from `state_changed` and shows times
 in local time, and adds `minted-upstream` and `state-undated` (the hub's status-contract
 brief; `docs/coordinator-contract.md`). v0.3 adds the grouped ranking and five classes
 for themes and scoring — `unscored-ready`, `estimate-outdated`, `undeclared

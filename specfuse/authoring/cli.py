@@ -99,6 +99,27 @@ def main(argv: list[str] | None = None) -> int:
         help="Write nothing; exit 1 when BACKLOG_RANKED.md is out of date.",
     )
 
+    p_status = sub.add_parser(
+        "status",
+        help="Show where product definition stands: the idea funnel, what is owed, initiatives. Read only.",
+    )
+    p_status.add_argument(
+        "project", type=Path, nargs="?", default=Path("."),
+        help="Product-specs repo root (default: the current directory).",
+    )
+    p_status.add_argument(
+        "--json", action="store_true",
+        help="Print the report as JSON (docs/coordinator-contract.md); times in UTC.",
+    )
+    p_status.add_argument(
+        "--orchestrator", type=Path,
+        help="Orchestration repo path (default: repos.orchestrator in .specfuse/authoring/config.yml, else ../orchestrator).",
+    )
+    p_status.add_argument(
+        "--stale-days", type=int, default=90, metavar="N",
+        help="An idea or shaping idea with no blocking question owes a park decision after N days in its state (default 90).",
+    )
+
     p_gen = sub.add_parser(
         "generate",
         help="Run the pinned generator (downloads/verifies the jar on demand).",
@@ -129,6 +150,9 @@ def main(argv: list[str] | None = None) -> int:
     if ns.command == "rank":
         from . import rank
         return rank.run(ns.project, check=ns.check)
+    if ns.command == "status":
+        from . import status
+        return status.run(ns.project, as_json=ns.json, orchestrator=ns.orchestrator, stale_days=ns.stale_days)
     if ns.command == "generate":
         from . import generator
         return generator.generate(ns.args)
