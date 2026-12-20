@@ -57,9 +57,13 @@ def scaffold_contract(target: Path) -> None:
             dest.chmod(0o755)
 
 
-def upgrade(target: Path, *, dry_run: bool = False) -> int:
-    """Update kit-owned files in an existing project. See scaffold.upgrade."""
-    from . import scaffold
+def upgrade(target: Path, *, dry_run: bool = False, migrate_dossiers: bool = False) -> int:
+    """Update kit-owned files in an existing project. See scaffold.upgrade.
+
+    Idea dossiers are the project's files: they change only with
+    `migrate_dossiers`, and otherwise upgrade only says how many would.
+    """
+    from . import migrate, scaffold
 
     try:
         rc = scaffold.upgrade(target, dry_run=dry_run)
@@ -73,6 +77,10 @@ def upgrade(target: Path, *, dry_run: bool = False) -> int:
             if changed else "  plugin config: already current"
         )
         print("  Pull the latest skills in Claude Code: /plugin update specfuse-authoring@specfuse")
+    apply = migrate_dossiers and not dry_run
+    res = migrate.migrate(target.resolve(), dry_run=not apply)
+    for line in migrate.report(res, dry_run=dry_run, applied=migrate_dossiers):
+        print(line)
     return rc
 
 

@@ -56,6 +56,8 @@ Every change of `state` is written by one of these, which set `state_changed` in
 
 A bundle's followers move with their lead and get the same `state_changed`.
 
+**Older dossiers.** A dossier written by an older kit may lack fields the template has since gained (`state_changed`, `graduated_to`, `started`, `handoff`, `issue`). A reader treats a missing field as `null`. `specfuse authoring upgrade --migrate-dossiers` adds the missing fields as empty values, so every dossier has one shape; it never fills in a value, so `state_changed` stays `null` and `status` keeps labelling those ages as estimates.
+
 ## Markers in a dossier's body
 
 Three sections of the dossier body are machine-read. Each is found by its `## ` heading and runs to the next `## ` heading. Text inside `<…>` placeholder blocks is template guidance, not content.
@@ -153,4 +155,4 @@ Fields may be added within a contract version. A reader should ignore keys it do
 
 | Contract | Kit | Change |
 |---|---|---|
-| `1` | `0.38.0` | First version: stable `flows.html` view hashes; `state_changed` on every idea dossier, and the skill that writes each transition; the `[blocking]` / `[carry]` / `[resolved]` question markers, the Readiness checkboxes and the dated Decision log lines; `specfuse authoring status [--json]`. |
+| `1` | `0.38.0` | First version: stable `flows.html` view hashes; `state_changed` on every idea dossier, and the skill that writes each transition; the `[blocking]` / `[carry]` / `[resolved]` question markers, the Readiness checkboxes and the dated Decision log lines; `specfuse authoring status [--json]`; `upgrade --migrate-dossiers`. |
