@@ -30,8 +30,34 @@ A copy ships into every project at `.specfuse/authoring/docs/coordinator-contrac
 
 A view that is renamed keeps answering to its old hash as an alias. An unknown hash opens the big picture. Link to the copy in the project (`.specfuse/authoring/docs/flows.html`) rather than to GitHub, so the link matches the installed kit. `scripts/check-flows-page.py` fails CI when a hash in this table no longer opens a view.
 
+## When an idea reached its state: `state_changed`
+
+Each idea dossier (`docs/product/backlog/IDEA-NNN-<slug>.md`) has a `state` in its front matter. Next to it, `state_changed` records when the idea reached that state:
+
+```yaml
+state: shaping
+state_changed: "2026-12-19T14:05:00Z"
+```
+
+- **Format.** A UTC time to the second, in ISO 8601 with a `Z`, quoted so YAML keeps it a string. A reader converts it to local time for display.
+- **Meaning.** The moment `state` was last changed. A write that leaves `state` as it was leaves `state_changed` alone, so the field ages the state, not the file.
+- **Never guessed.** It is `null` or absent only on a dossier written before kit `0.38.0`, until a skill next changes its state. A reader then falls back to the newest dated `## Decision log` line, then the file's last commit, and should say that the time is an estimate.
+
+Every change of `state` is written by one of these, which set `state_changed` in the same edit:
+
+| Transition | Written by | `state_changed` is |
+|---|---|---|
+| new → `idea` | `ideation-capture` | the time of the capture |
+| `idea` → `shaping`, `shaping` → `ready`, a revert to `shaping` | `ideation-shape` | the time of the write |
+| `ready` → `specified` | `prepare-handoff`, with `handoff` | the time of the write |
+| `ready` or `specified` → `minted` | `initiative-intake`, with `minted_init` | the `timestamp` of the `initiative_created` event |
+| → `minted`, when the orchestrator minted from a manifest (`receive-handoff`) | `ideation-groom` (`minted-upstream`), with `minted_init` | the `timestamp` of the `initiative_created` event |
+| → `parked`, → `dropped`, → `delivered` | `ideation-groom`, or a person | the time of the write |
+
+A bundle's followers move with their lead and get the same `state_changed`.
+
 ## Changelog
 
 | Contract | Kit | Change |
 |---|---|---|
-| `1` | `0.38.0` | First version: stable `flows.html` view hashes. |
+| `1` | `0.38.0` | First version: stable `flows.html` view hashes; `state_changed` on every idea dossier, and the skill that writes each transition. |

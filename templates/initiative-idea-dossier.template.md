@@ -2,6 +2,9 @@
 idea_id: IDEA-NNN
 slug: <kebab-slug>
 state: idea          # idea | shaping | ready | specified | minted | delivered | parked | dropped
+state_changed: null  # rewritten with every change of `state`: when it changed, in UTC, quoted:
+                     # "2026-12-19T14:05:00Z" (`date -u +%Y-%m-%dT%H:%M:%SZ` at the write). Never
+                     # backdated or guessed; null only on a dossier from before kit 0.38.0
 target_repos: []     # owner/repo guesses; must be non-empty to reach `ready`
 autonomy_guess: review   # auto | review | supervised — becomes intake's autonomy_default
 track: null          # optional: one id from the orchestration repo's project/tracks.yml
