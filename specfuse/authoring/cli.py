@@ -66,6 +66,10 @@ def main(argv: list[str] | None = None) -> int:
         "-n", "--dry-run", action="store_true",
         help="Report what would change without writing anything.",
     )
+    p_upgrade.add_argument(
+        "--migrate-dossiers", action="store_true",
+        help="Also add the dossier template's newer front-matter fields to older idea dossiers, as empty values.",
+    )
 
     # `refresh` predates the versioned overlay and synced only handbooks and
     # samples, blindly. Kept as an alias so existing muscle memory and docs
@@ -140,7 +144,8 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
         from . import bootstrap
-        return bootstrap.upgrade(ns.target, dry_run=ns.dry_run)
+        return bootstrap.upgrade(ns.target, dry_run=ns.dry_run,
+                                 migrate_dossiers=getattr(ns, "migrate_dossiers", False))
     if ns.command == "add-component":
         from . import component
         return component.add_component(

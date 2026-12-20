@@ -164,6 +164,8 @@ Upgrade the CLI first: pipx upgrade specfuse (or `pipx upgrade specfuse-authorin
 
 Projects created before the overlay existed have no manifest. They are adopted on first `upgrade` — it reports `kit unversioned -> <version>`, writes everything, and stays quiet about pre-existing edits it has no baseline for.
 
+**Your idea dossiers are yours, so `upgrade` leaves them alone.** When the dossier template has gained front-matter fields that older dossiers lack, `upgrade` says how many dossiers would change. To add the fields, run `specfuse authoring upgrade <project> --migrate-dossiers`; add `--dry-run` first to see what it would do. It adds only the missing fields, as empty values (`null` or `[]`), and changes nothing already there: `state_changed` stays `null` until a skill next changes the idea's state, so no time is guessed. A missing field whose template default is a real value, such as `autonomy_guess`, is reported for you to set.
+
 To pull newer skills themselves, run `/plugin update specfuse-authoring@specfuse` inside Claude Code.
 
 ## Where to go next
