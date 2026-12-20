@@ -19,6 +19,7 @@ wrong fails CI instead of shipping a stale map:
   - Spectral rule names     against the kit's rulesets
   - upgrade overlay         against scaffold.OVERLAY, and the simulator's quoted
                             output against the strings scaffold.py prints
+  - stable view hashes      against docs/coordinator-contract.md, both ways
   - relative links          resolve both in this repo and in an installed project
 
 Usage: python3 scripts/check-flows-page.py   (exit 1 on drift)
@@ -188,6 +189,20 @@ same_set("upgrade overlay", set(data["overlay"]), {dest for _, dest in scaffold.
 scaffold_src = re.sub(r'"\s*\n\s*f?"', "", Path(scaffold.__file__).read_text(encoding="utf-8"))
 for key, text in data["warnings"].items():
     check(text in scaffold_src, f"simulator quotes {text!r} ({key}), which scaffold.py no longer prints")
+
+# Stable view hashes: every hash docs/coordinator-contract.md promises opens a
+# view (by id or alias), and every view is in that table, so a new view is
+# published as a link target in the same change that adds it.
+contract = (ROOT / "docs" / "coordinator-contract.md").read_text(encoding="utf-8")
+sect = re.search(r"^## Links into `flows\.html`\n(.*?)(?=^## )", contract, re.S | re.M)
+check(bool(sect), "coordinator-contract.md has no '## Links into `flows.html`' section")
+promised = set(re.findall(r"^\| `#([a-z0-9-]+)` \|", sect.group(1) if sect else "", re.M))
+answers = {v["id"] for v in data["views"]} | {a for v in data["views"] for a in v.get("aliases", [])}
+if missing := promised - answers:
+    errors.append(f"stable hashes: coordinator-contract.md promises {sorted(missing)}, which open no view")
+if unlisted := {v["id"] for v in data["views"]} - promised:
+    errors.append(f"stable hashes: views {sorted(unlisted)} are not in coordinator-contract.md's table")
+check("(v.aliases || []).includes(h)" in html, "flows.html readHash no longer resolves view aliases")
 
 # Links: relative ones must resolve here and in an installed project.
 hrefs = re.findall(r'link\(\[\s*"[^"]*",\s*"([^"]+)"', html)
