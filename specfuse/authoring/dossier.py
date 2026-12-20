@@ -97,8 +97,11 @@ def parse(text: str, where: str = "<dossier>") -> Dossier:
         q = _QUESTION.match(item.split("\n", 1)[0])
         if not q or q.group("marker") not in MARKERS:
             continue
-        full = item.replace(f"**[{q.group('marker')}]**", "", 1)
-        d.questions.append(Question(q.group("marker"), _one_line(re.sub(r"^[-*]\s+", "", full))))
+        marker = q.group("marker")
+        text = _one_line(re.sub(r"^[-*]\s+", "", item.replace(f"**[{marker}]**", "", 1)))
+        if marker == "blocking" and text.startswith("~~"):
+            marker = "resolved"  # the older way to close one: struck through
+        d.questions.append(Question(marker, text))
 
     ready = section(body, "Readiness") or ""
     d.readiness = [(c.group("mark") != " ", c.group("text").strip()) for c in _CHECKBOX.finditer(ready)]

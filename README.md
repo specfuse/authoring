@@ -68,6 +68,7 @@ See [`examples/hello-orders/`](examples/hello-orders/) for a complete worked exa
 | Design an async event or scheduled job | [`handbooks/AsyncAPI_Handbook.md`](handbooks/AsyncAPI_Handbook.md) + [`samples/message-samples.yaml`](samples/message-samples.yaml) | `/specfuse-authoring:design-async` |
 | Add a setup recipe | [`handbooks/Arazzo_Handbook.md`](handbooks/Arazzo_Handbook.md) §7 + [`samples/recipe-samples.yaml`](samples/recipe-samples.yaml) | `/specfuse-authoring:design-recipe` |
 | Rank the initiative backlog | [`docs/decision-backlog-themes-and-scoring.md`](docs/decision-backlog-themes-and-scoring.md) + [`templates/backlog-scoring-criteria.template.md`](templates/backlog-scoring-criteria.template.md) | `specfuse authoring rank` (writes `docs/product/BACKLOG_RANKED.md`) |
+| See where every idea stands and what it needs from a person | [`docs/coordinator-contract.md`](docs/coordinator-contract.md) | `specfuse authoring status` (`--json` for tools; read only) |
 | Configure AI agent access | [`handbooks/AI_Access_Policy_Framework.md`](handbooks/AI_Access_Policy_Framework.md) + [`templates/ai-access-policy-template.md`](templates/ai-access-policy-template.md) | (copy template into project) |
 | Look up a `x-*` extension | [`handbooks/Vendor_Extensions.md`](handbooks/Vendor_Extensions.md) | — |
 | Implement field encryption at runtime | [`handbooks/Field_Encryption_Runtime.md`](handbooks/Field_Encryption_Runtime.md) | — |
