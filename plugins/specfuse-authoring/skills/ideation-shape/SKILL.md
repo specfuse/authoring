@@ -119,6 +119,13 @@ the bundling decision, track and theme when the dossier has neither, and (when t
 project scores, §5) the proposed estimate for the human to confirm or adjust. Non-blocking unknowns are recorded as `[carry]` and ride into
 `drafting`.
 
+**Write the markers exactly as the contract reads them**
+(`docs/coordinator-contract.md`): each question is one list item under
+`## Open questions` carrying `**[blocking]**` or `**[carry]**`. When the human answers
+a blocking question, change its marker to `**[resolved]**`, add the answer after it,
+and append a dated `Decision log` line. Do not delete it: a coordinator shows the
+open ones as the decision a person owes.
+
 ### 4. Write the dossier + readiness
 
 Fill the dossier sections from the answers (trace every clause to a file or an
@@ -235,6 +242,7 @@ check a box the evidence doesn't support to force a `ready`.
 **v0.3.** One batched question round; four readiness criteria; lead/follower
 bundling. v0.2 adds the scoring estimate before `ready` and track/theme
 (authoring#215, decision `docs/decision-backlog-themes-and-scoring.md`). v0.3
-rewrites `state_changed` with every change of `state` (`docs/coordinator-contract.md`). Expected to grow as real ideas are shaped — which criterion most often
+rewrites `state_changed` with every change of `state`, and answers a blocking
+question by marking it `**[resolved]**` (`docs/coordinator-contract.md`). Expected to grow as real ideas are shaped — which criterion most often
 blocks `ready`, how often ideas genuinely bundle, and how much overlap-probing earns
 its cost.

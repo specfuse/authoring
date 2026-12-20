@@ -67,3 +67,82 @@ def test_documented_format_is_what_skills_write():
     for skill in state_writers() - {"initiative-intake"}:
         text = (SKILLS / skill / "SKILL.md").read_text(encoding="utf-8")
         assert "date -u +%Y-%m-%dT%H:%M:%SZ" in text, f"{skill} does not say how to take the UTC time"
+
+
+# --------------------------------------------------------------------------- #
+# Body markers: the template and the reference reader agree with the contract.
+
+from specfuse.authoring import dossier  # noqa: E402
+
+SAMPLE = """---
+idea_id: IDEA-007
+slug: supplier-export
+state: shaping
+state_changed: "2026-12-19T14:05:00Z"
+---
+
+# IDEA-007 — Supplier export
+
+## Open questions
+
+<Guidance that mentions **[blocking]** is not a question.>
+
+- **[blocking]** Does the supplier API allow
+  per-site credentials?
+- **[carry]** Which reports need the new field.
+- **[resolved]** Who owns the export? Finance, confirmed 2026-12-02.
+- A remark with no marker.
+
+## Readiness (all four → `ready`)
+
+- [x] Problem stated
+- [X] Value clear
+- [ ] Rough scope + boundary
+- [ ] Target repos named
+
+## Decision log
+
+<e.g. `- 2020-01-01 — example`>
+
+- 2026-11-30 — shaped from the capture.
+- **2026-12-02** — export owner is Finance.
+"""
+
+
+def test_reference_reader_follows_the_contract():
+    d = dossier.parse(SAMPLE)
+    assert d.title == "Supplier export"
+    assert d.blocking == ["Does the supplier API allow per-site credentials?"]
+    assert [q.marker for q in d.questions] == ["blocking", "carry", "resolved"]
+    assert (d.readiness_done, len(d.readiness)) == (2, 4)
+    assert d.decision_dates == ["2026-11-30", "2026-12-02"]
+    assert d.frontmatter["state_changed"] == "2026-12-19T14:05:00Z"
+
+
+def test_template_sections_and_markers_survive():
+    raw = dossier.FRONTMATTER.sub("", TEMPLATE, count=1)
+    for heading in ("Open questions", "Readiness", "Decision log"):
+        assert dossier.section(raw, heading) is not None, f"template lost '## {heading}'"
+    guidance = dossier.section(raw, "Open questions")
+    for marker in ("**[blocking]**", "**[carry]**", "**[resolved]**"):
+        assert marker in guidance, f"template's Open questions no longer names {marker}"
+    d = dossier.parse(TEMPLATE)
+    assert len(d.readiness) == 4 and d.readiness_done == 0, "template Readiness must be four unchecked boxes"
+    assert d.questions == [] and d.decision_dates == [], "template guidance parsed as content"
+
+
+def test_template_examples_parse_as_markers():
+    # The examples the template shows authors must be what the reader accepts.
+    raw = dossier.FRONTMATTER.sub("", TEMPLATE, count=1)
+    q = re.search(r"`(- \*\*\[blocking\]\*\*[^`]+)`", dossier.section(raw, "Open questions"))
+    assert q, "template shows no blocking-question example"
+    assert dossier.parse(f"---\n{{}}\n---\n## Open questions\n\n{q.group(1)}\n").blocking
+    log = re.findall(r"`(- \d{4}-\d{2}-\d{2} [^`]+)`", dossier.section(raw, "Decision log"))
+    assert log, "template shows no Decision log example as a list item"
+    assert all(dossier.parse(f"---\n{{}}\n---\n## Decision log\n\n{e}\n").decision_dates for e in log)
+
+
+def test_contract_documents_every_marker_the_reader_knows():
+    body = section("Markers in a dossier's body")
+    for marker in dossier.MARKERS:
+        assert f"`**[{marker}]**`" in body, f"contract does not document **[{marker}]**"

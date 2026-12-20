@@ -93,8 +93,12 @@ bounded enough to mint and decompose.>
 
 ## Open questions
 
-<Unknowns. Mark each **[blocking]** (must resolve before `ready`) or **[carry]**
-(can ride into `drafting`). A `ready` dossier has no `[blocking]` left open.>
+<Unknowns, one list item each, marked **[blocking]** (must resolve before `ready`) or
+**[carry]** (can ride into `drafting`). When a blocking question is answered, change its
+marker to **[resolved]**, add the answer, and log it in the Decision log. A `ready`
+dossier has no `[blocking]` left open. Tools read these markers
+(`.specfuse/authoring/docs/coordinator-contract.md`): keep the exact spelling.
+e.g. `- **[blocking]** Does the supplier API allow per-site credentials?`>
 
 ## Readiness (all four → `ready`)
 
@@ -117,7 +121,7 @@ Keep it in intake's own input shape so the handoff is mechanical:>
 ## Decision log
 
 <Dated shaping decisions, newest last, so the reasoning is auditable when this is
-minted weeks later. e.g. `2026-06-07 — folded IDEA-004 in; both are one rostering
-surface.` A re-estimate of `scores` once this
+minted weeks later. One list item each, starting with its date: e.g.
+`- 2026-06-07 — folded IDEA-004 in; both are one rostering surface.` A re-estimate of `scores` once this
 idea is in `shaping` or later gets a line here with the reason, e.g.
-`2026-07-02 — re-estimated COI 4 → 7: needs the supplier repo too.`>
+`- 2026-07-02 — re-estimated COI 4 → 7: needs the supplier repo too.`>
