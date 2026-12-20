@@ -93,7 +93,8 @@ OVERLAY: tuple[tuple[str, str], ...] = (
     ),
     # The docs an adopting project reads after init: the interactive flows page,
     # the component-repo guides (a component's agent reads them from the sibling
-    # spec repo), and the generator release notes an upgrade brings in. The rest
+    # spec repo), the generator release notes an upgrade brings in, and the
+    # contract tools outside the project read it by. The rest
     # of docs/ (getting-started, generator-access) is read before or outside a
     # project and stays on GitHub. scripts/check-shipped-docs.py keeps every
     # relative link in these files resolvable in an installed project.
@@ -103,6 +104,7 @@ OVERLAY: tuple[tuple[str, str], ...] = (
     ("docs/csharp-component-guide.md", ".specfuse/authoring/docs/csharp-component-guide.md"),
     ("docs/csharp-component.html", ".specfuse/authoring/docs/csharp-component.html"),
     ("docs/generator-releases.md", ".specfuse/authoring/docs/generator-releases.md"),
+    ("docs/coordinator-contract.md", ".specfuse/authoring/docs/coordinator-contract.md"),
     # The starter generated-code contracts the C# guide's §6 seeds into a
     # component repo. Seeded from here once; the component owns its copy.
     ("templates/component-contract", ".specfuse/authoring/templates/component-contract"),

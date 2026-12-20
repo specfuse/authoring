@@ -171,6 +171,7 @@ To pull newer skills themselves, run `/plugin update specfuse-authoring@specfuse
 - [`flows.html`](flows.html) — interactive map of the lifecycle, project layout, skills, validation and upgrades; also in your project at `.specfuse/authoring/docs/flows.html`
 - [`README.md`](../README.md) — kit overview and asset map
 - [`handbooks/`](../handbooks/) — the full authoring contract
+- [`coordinator-contract.md`](coordinator-contract.md) — what a tool reading your project from outside may rely on, such as stable `flows.html` links
 - [`component-repos.md`](component-repos.md) — setting up the repos that receive generated code
 - [`examples/hello-orders/`](../examples/hello-orders/) — a complete worked project
 - [`compatibility.md`](../compatibility.md) — kit ↔ generator version matrix
