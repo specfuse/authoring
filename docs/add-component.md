@@ -38,12 +38,11 @@ Backend/
 │   ├── appsettings.Development.json   where `dotnet user-jwts` writes a local token's settings
 │   └── src/
 │       ├── Program.cs               wires the generated registrations and JWT bearer authentication
-│       ├── Utils/UserHelper.cs      claims → the caller the generated controllers expect
-│       └── Filters/ExceptionFilter.cs   generated domain exceptions → HTTP status + Error list
+│       └── Utils/UserHelper.cs      claims → the caller the generated controllers expect
 ├── README.md, CLAUDE.md, .gitignore
 ```
 
-It adds three groups (`Domain`, `Infrastructure`, `Api`) whose artifact sets compile together. After generating, `dotnet build` passes and `dotnet run --project <Ns>.Api` serves on an in-memory database. Set `ConnectionStrings__Default` to use SQL Server.
+It adds three groups (`Domain`, `Infrastructure`, `Api`) whose artifact sets compile together. `Program.cs` registers the generated `DeclaredErrorResponseFilter` (generator 0.31.0), which answers each domain exception with the error body the operation declares. After generating, `dotnet build` passes and `dotnet run --project <Ns>.Api` serves on an in-memory database. Set `ConnectionStrings__Default` to use SQL Server.
 
 A `tenancy` block (`handbooks/Project_File.md` §4.1) is optional. Without one, the generator emits a do-nothing tenancy contract for the event runtime, so a single-tenant project compiles its services (from generator 0.20.0, [clabonte/generator#2883](https://github.com/clabonte/generator/issues/2883)).
 

@@ -9,7 +9,10 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddControllers(options => options.Filters.Add<ExceptionFilter>());
+// The generated filter answers each domain exception with the error body its operation
+// declares. For an exception of your own, register an IExceptionResponseMapper rather
+// than a second exception filter, which would hide this one.
+builder.Services.AddControllers(options => options.Filters.Add<DeclaredErrorResponseFilter>());
 
 // Authentication. The generated [RoleRequired] filter challenges an anonymous caller,
 // so a scheme must exist, or every role-gated request fails with a 500. JWT bearer

@@ -10,6 +10,10 @@
 //     Entity      PascalCase, a schema carrying x-entity, OPTIONAL
 //     operation   read | write | delete | all
 //
+// A fifth verb, `unmask` (generator 0.31.0), is a grant and never a requirement:
+// it belongs in `info.x-roles` grants, and the generator refuses it here
+// (OPERATION_SCOPE_UNMASK_DECLARED). It gets its own message below.
+//
 //     order.read                domain-level
 //     order.Order.read          entity-level
 //     work-orders.WorkOrder.write
@@ -122,6 +126,17 @@ function checkShape(paths, basePath) {
     }
 
     const operation = segments[segments.length - 1];
+    if (operation === "unmask") {
+      results.push({
+        message:
+          `Scope '${scope}' names 'unmask', which an operation cannot require. ` +
+          `The scope is implicit for every entity with a masked field and is checked only when ` +
+          `'?unmask=' names one. Grant it to roles in info.x-roles, and declare the ` +
+          `operation's own action here.`,
+        path,
+      });
+      continue;
+    }
     if (!OPERATIONS.includes(operation)) {
       results.push({
         message:

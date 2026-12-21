@@ -159,10 +159,10 @@ is masked too, by default to `0004-01-01`, or to the parts its `masking.reveal` 
 part needs nothing from you.
 
 Revealing it does. A single-resource GET that declares an `x-unmask` query parameter asks an
-**unmask policy** which of the requested fields the caller may see, and records each grant
-through the same contract. Unlike the key contracts in §1, this one is **not** a throwing
-placeholder: when nothing is registered, the generated code falls back to a **deny-all**
-policy, so every unmask request is refused with a `403` and the host still boots and serves
+**unmask decision** which of the requested fields the caller may see, and records each grant
+through an **audit sink**. Unlike the key contracts in §1, this one is **not** a throwing
+placeholder: a field for which the spec declares no `x-protection.unmask` rule is denied to
+everyone, so its unmask request is refused with a `403` and the host still boots and serves
 masked responses. The safe failure is the default; the cost of forgetting is a feature that
 never works, not a leak.
 
@@ -170,17 +170,27 @@ never works, not a leak.
 the `400` and the `403`, and deny-all satisfies all three. A consumer found, late, that every
 unmask request on every field was a `403`. The declarative policy shipped in generator `0.20.0`
 (`clabonte/generator#2768`): `x-protection.unmask` on the masked property names the roles, or
-the row's holder, that may read it in the clear, and with a host policy absent the generated
-`SpecFieldUnmaskDecision` decides from it instead of deny-all. A field with no rule is still
-denied, and `validate` warns `UNMASK_RULE_UNDECLARED` for each field an `x-unmask` lists whose
-property declares none. Declare the rule (`Vendor_Extensions.md`, `x-protection`), or register
-your own policy, and write a test that a granted role reads the field in the clear.
+the row's holder, that may read it in the clear, and the generated `SpecFieldUnmaskDecision`
+decides from it. A field with no rule is still denied, and `validate` warns `UNMASK_RULE_UNDECLARED` for each field an `x-unmask` lists whose
+property declares none. Declare the rule (`Vendor_Extensions.md`, `x-protection`) and write a
+test that a granted role reads the field in the clear.
+
+**From generator `0.31.0` the caller also needs a scope.** Under `authorization.mode: scopes`
+an unmask request is a `403` unless the caller holds `<domain>.<Entity>.unmask`, whatever the
+rule says. `all` does not cover it, so a role that revealed before stops until you grant it.
+Run with `shadow: true` first and read the counter `authorization.unmask_divergence`.
+
+**`IFieldUnmaskPolicy` is removed in generator `0.31.0`.** A host that registered one declares
+the rules in the spec, or implements `IFieldUnmaskDecision` and `IUnmaskAuditSink`. The
+interface is generated only when some property declares `x-protection.unmask`, so the spec
+change comes first. Steps: `Vendor_Extensions.md` §1.5, "Deny by default".
 
 | Contract | Who provides it | When absent |
 |---|---|---|
-| **unmask policy** — decide, then record | the spec's `x-protection.unmask` rules, or you, only if a GET declares `x-unmask` | where some property declares `unmask`, the generated `SpecFieldUnmaskDecision`; otherwise deny-all: every unmask request is a `403` |
+| **unmask decision** (`IFieldUnmaskDecision`) | the spec's `x-protection.unmask` rules, or you, only if an operation declares `x-unmask` | the generated `SpecFieldUnmaskDecision`, from the spec's rules; a field with no rule is a `403` |
+| **audit sink** (`IUnmaskAuditSink`) | you, to keep a real audit trail | `LoggingUnmaskAuditSink`: one log line per granted read, naming the fields and never a value |
 
-The record call is the audit trail — *who saw which field of which row, in the clear* — and it
+The audit sink is the audit trail — *who saw which field of which row, in the clear* — and it
 is the only place the generated code tells you that happened. A granted response also carries
 `Cache-Control: no-store`, so the clear value is not cached on the way back. Authoring side,
 codes and status semantics: `Vendor_Extensions.md` §1.5, "Masking on the wire, and `x-unmask`".
@@ -197,4 +207,4 @@ codes and status semantics: `Vendor_Extensions.md` §1.5, "Masking on the wire, 
 6. Decide whether an unwritten provider should stop the host at startup; if so, call the assertion helper once the container is built.
 7. Register interceptors **once**, not per scope.
 8. Before renaming an encrypted property, an entity, or anything that rewrites a row's primary key — read `Vendor_Extensions.md` §1.5. It is a data migration, not a rename.
-9. Expect encrypted strings to leave the API masked (generator `0.14.0`). If any GET declares `x-unmask`, implement and register an **unmask policy** that decides and records; until you do, every unmask request is refused.
+9. Expect encrypted strings to leave the API masked (generator `0.14.0`). If any GET declares `x-unmask`, declare `x-protection.unmask` on each field it lists, register an `IUnmaskAuditSink`, and grant the `unmask` scope to the roles that reveal (generator `0.31.0`); until you do, every unmask request is refused or unaudited.

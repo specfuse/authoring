@@ -24,6 +24,95 @@ Newest first. An entry is **pending** until the kit release that pins it is publ
 | **Tracked issues** | you were waiting on a fix |
 | **Kit changes** | you want to know what moved in the handbooks, rules and tooling |
 
+## 0.31.0
+
+**Status: pending.** Pinned by kit `v0.38.0` (jar sha256 `a7bad1ca…207b33184`; full record in [`compatibility.md`](https://github.com/specfuse/authoring/blob/main/compatibility.md) §66). Generator release date: 2026-12-21.
+
+### Adopt it in this order
+
+1. **Spec repo: upgrade the kit, commit nothing new yet.** `pipx upgrade specfuse`, then `specfuse authoring upgrade <project>`, then `validate`. The new spec keys fail on an older jar, so everyone who runs the generator has to be on this pin before a spec uses one.
+2. **Spec repo: the changes your components depend on.** Grant `unmask` to the roles that reveal masked fields, and declare `x-protection.unmask` where a host decided it in code. Mark webhook receivers. Merge.
+3. **Each component: prepare, regenerate, one PR.** The lists below say what to do in the same PR as the regen.
+4. **C# only: migrate, deploy, then run `AncestorArchiveReconciler.ReconcileAsync` once**, if the regen adds an `AncestorArchivedAt` column.
+
+### Before you regenerate
+
+**Spec authors.** `hello-orders` and a fresh scaffold validate with 0 errors and the same findings as on `0.30.0`. What can change on yours:
+
+- **Revealing a masked field needs its own scope.** Every entity with a masked field has an implicit scope `<domain>.<Entity>.unmask`. Under `authorization.mode: scopes` an `?unmask=` request without it is a `403`, and `all` does not cover it. `UNMASK_ROLE_LACKS_SCOPE_GRANT` names each role to fix: an ERROR under `scopes`, a WARNING under `roles` and `shadow`. An operation's `x-scopes` may not name it (`OPERATION_SCOPE_UNMASK_DECLARED`, ERROR). See `Vendor_Extensions.md` §1.5.
+- **The error responses you declare are now what C# sends.** Check that each `4xx` / `5xx` response declares the shape clients expect: a single `Error` where you declared one, a list where you declared a list. `ERROR_RESPONSE_MEMBER_UNFILLED` (WARNING) names a required envelope member the server cannot fill (`API_Handbook.md` §5).
+- **`minItems`, `maxItems` and `uniqueItems` are enforced in C#.** Check that every bound you declare is one you mean.
+- **A Service Bus subscription name over 50 characters fails `validate`** (`SERVICE_BUS_SUBSCRIPTION_NAME_TOO_LONG`); it used to fail at generation.
+- **⚠ A value-object member declared `atRest: encrypted` in the per-member form was stored in plaintext before this release**, with nothing reported. The kit measured it on `0.30.0`. The scalar form was not affected. If you declared a per-member form, read `Vendor_Extensions.md` §2.1 before anyone applies a migration, and treat data already written that way as unencrypted.
+
+**API clients (C# server)**
+
+- **Error bodies change shape** wherever the spec declares anything but a list. In `hello-orders`, `401`, `403`, `404` and `409` become a single `Error` object, and `412` becomes `{ errors, currentResource }` with an `ETag`.
+- **A failed model validation answers the declared `400`**, not ASP.NET's `ValidationProblemDetails`.
+- **More `412`s and `404`s:** actions on an optimistic child check `If-Match`; `DELETE` and `PUT` under the wrong parent answer `404`; a duplicate child answers `409`, not `500`.
+- **A masked value-object member arrives masked** (`****6789`) and may be sent back as received.
+- **MCP:** enum values in tool schemas are the wire values, matched exactly; a refusal for a missing scope names it.
+
+**C# component repos.** [`csharp-component-guide.md`](csharp-component-guide.md) §9.8 has the ordered list. The ones that break a build, a gate or production:
+
+- **Your starter contract fails** on the new `gen-src/specfuse-stamp.<group>.json` until `gen-contract.yml` admits it: one line.
+- **Your own exception filter hides the generated one, or is hidden by it.** Delete the seeded `ExceptionFilter`, register `DeclaredErrorResponseFilter`, and move your cases to an `IExceptionResponseMapper`.
+- **`IFieldUnmaskPolicy` and `DenyAllFieldUnmaskPolicy` are removed.**
+- **Migration:** `AncestorArchivedAt` on some `hasOne` children, with a one-off reconciler after the deploy.
+- **MCP hosts with more than one replica must register a persistent approval store.** The default now works, but in one process.
+
+**Dart/Flutter apps**
+
+- **Typed-error names for seven statuses change:** `<Op>_412` is `<Op>PreconditionFailed`, and likewise for 405 (`MethodNotAllowed`), 408 (`RequestTimeout`), 410 (`Gone`), 413 (`PayloadTooLarge`), 415 (`UnsupportedMediaType`) and 429 (`TooManyRequests`). The factories and `maybeMap` keys follow (`code412` is `preconditionFailed`). Any other `<Op>_<N>` is `<Op>Code<N>`.
+- A `format: byte` member is a `Uint8List` that travels as base64; it did not compile before.
+- `build_runner` moves to `^2.17.2`.
+- A use of a deprecated operation or property is reported by the analyzer. If infos fail your build, expect one finding per use.
+
+**TypeScript apps**
+
+- **A `format: byte` member is a `string` holding base64, not a `Blob`.** Encode a real `Blob` first; drop a cast. A multipart `format: binary` part stays a `Blob`.
+- **`axios` moves to `^1.22.0`.** Raise it if your workspace locks an older one.
+- Operations on an entity that belongs to two aggregates are back on the client.
+
+**Python components.** A value-object member with per-member `atRest: encrypted` is now encrypted (see the warning above), which changes its column. Each group writes a provenance stamp into `_generated/`; commit it.
+
+### Known issues
+
+- **A child that is its own aggregate ignores the parent in the path** on `GET`, `PATCH` and `DELETE` (`clabonte/generator#3937`). Keep your parent check in the `…Core` override.
+- **The `If-Match` check on `{Tag}ApplicationServiceBase` can answer with another parent's child's ETag** (`#3938`).
+- **C# list responses send a renamed property under its C# name** (`varVersion` for `version`) (`#3924`).
+- **A useless `unmask` grant is usually not reported** as `ROLE_DEAD_GRANT`, although the generator's notes say it is. Measured by the kit; see `Vendor_Extensions.md` §3.1.
+- Unchanged from `0.30.0`: chain-owned events carry no tenant header (`#3295`), tenant-scoped encryption needs a direct tenant parent (`#3372`), a `draft` scenario still gets its test (`#3613`).
+
+### New in the spec
+
+- **The `unmask` grant**, in `info.x-roles` (`Vendor_Extensions.md` §1.5 and §3.2).
+- **`x-operation.webhook: true`** leaves a provider-called operation out of every generated client (`Vendor_Extensions.md` §5.1).
+- **`masking` and `unmask` on one member of a value object**, at its usage site (`Vendor_Extensions.md` §2.1).
+- **MCP manifests:** `summary`, `title` per language, `languages`, `defaultLanguage` and `requires` (`Project_File.md` §1.5).
+- **`x-time: floating` on an MCP input** keeps the clock digits the caller sent (`Vendor_Extensions.md` §1.13).
+- **`x-trigger-when`** takes spec names inside a value object, `After.settings.overtimeModel`.
+- **`encoding.<part>.contentType`** on a multipart upload makes the generated tests send that type.
+
+`0.30.0` refuses the `unmask` grant, `x-operation.webhook` and the new manifest keys with an ERROR, and ignores a value-object member's `masking` without a word. Pin before you declare any of them.
+
+### New in the generated code
+
+- **`specfuse-stamp.<group>.json`** in every group's generated folder: the specs commit and generator version it was built from (`Project_File.md` §8.9).
+- **C#:** `IExceptionResponseMapper`; `Arrange{OperationId}` hooks in functional tests; `QuerySpecification.IgnoreAutoIncludes`; approval links and per-caller toolsets for MCP hosts; a liveness check for in-process schedules.
+
+### Tracked issues
+
+Fixed: `clabonte/generator#3573` in full (a refused MCP tool names the missing scope) and `#3856` (the `unmask` scope; kit issue [#231](https://github.com/specfuse/authoring/issues/231)). `#3779` and `#3783` are closed. Still open: `#3295`, `#3372`, `#3613`, `#3615`, `#3616`, `#3618`, `#3619`, `#3782`, `#3784`.
+
+### Kit changes
+
+- **`add-component csharp` seeds the generated `DeclaredErrorResponseFilter`** and no longer writes an `ExceptionFilter`. Existing repos are not touched.
+- **The C# starter contract admits the provenance stamp.** A seeded copy is yours to update.
+- **Lint:** an operation that requires an `unmask` scope gets its own message from `specfuse-auth-scopes-shape`.
+- Handbooks and `csharp-component-guide.md` §9.8 cover everything above.
+- Ships with the coordinator contract (#226 to #230): `specfuse authoring status [--json]`, `state_changed` on every idea, `upgrade --migrate-dossiers`, and stable links into `flows.html`. See [`coordinator-contract.md`](coordinator-contract.md).
+
 ## 0.30.0
 
 **Status: published.** Pinned by kit `v0.37.0` (released 2026-12-13) (jar sha256 `5899aa2c…5872931737c`; full record in [`compatibility.md`](https://github.com/specfuse/authoring/blob/main/compatibility.md) §65). Generator release date: 2026-12-13. This entry also covers `0.28.1` and `0.29.0`, which the kit did not pin.

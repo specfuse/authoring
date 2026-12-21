@@ -999,7 +999,7 @@ See Section 4.2 for the full schema.
 
 ### 10.2 Lifecycle
 
-1. **`draft`** -- scenario is under development. **The generator does not act on it**: measured at generator `0.30.0` on `hello-orders` (its `place-order` scenario is `draft`), a `draft` scenario still gets its `scenarioFunctionalTest` class, with no `Skip`, and the scenario documentation still renders it. So a scenario whose steps cannot pass yet cannot be landed for documentation only; keep it on a branch, or keep it out of the folder `arazzoSpecifications` names (`clabonte/generator#3613`)
+1. **`draft`** -- scenario is under development. **The generator does not act on it**: measured at generator `0.31.0` on `hello-orders` (its `place-order` scenario is `draft`), a `draft` scenario still gets its `scenarioFunctionalTest` class, with no `Skip`. At `0.30.0` the scenario documentation rendered it as well. So a scenario whose steps cannot pass yet cannot be landed for documentation only; keep it on a branch, or keep it out of the folder `arazzoSpecifications` names (`clabonte/generator#3613`)
 2. **`stable`** -- scenario is in production; changes follow evolution rules
 3. **`deprecated`** -- scenario is being phased out; `deprecatedAt` and `replacedBy` are required; `removalDate` is optional
 

@@ -22,6 +22,7 @@
 #   /bad/camelDomain       workOrders.read             domain not kebab-case
 #   /bad/lowerEntity       order.order.read            entity segment not PascalCase
 #   /bad/operationDomain   read.write                  domain is an operation keyword
+#   /bad/unmaskScope       order.Order.unmask          a grant, never an operation's scope
 #
 #   REGISTRY
 #   /bad/unknownDomain     billing.read                domain not in info.x-domains
@@ -138,6 +139,13 @@ paths:
       tags: [Bad]
       security: [{ bearerAuth: [] }]
       x-scopes: [read.write]
+      responses: { "200": { description: OK } }
+  /bad/unmaskScope:
+    get:
+      operationId: badUnmaskScope
+      tags: [Bad]
+      security: [{ bearerAuth: [] }]
+      x-scopes: [order.Order.unmask]
       responses: { "200": { description: OK } }
 
   # ---- Registry violations. ----------------------------------------------
