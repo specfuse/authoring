@@ -783,10 +783,13 @@ jobs:
           for f in SmokeApp.slnx Directory.Build.props .gitignore README.md CLAUDE.md \
                    SmokeApp.Domain/SmokeApp.Domain.csproj SmokeApp.Infrastructure/SmokeApp.Infrastructure.csproj \
                    SmokeApp.Api/SmokeApp.Api.csproj SmokeApp.Api/src/Program.cs \
-                   SmokeApp.Api/src/Utils/UserHelper.cs SmokeApp.Api/src/Filters/ExceptionFilter.cs \
+                   SmokeApp.Api/src/Utils/UserHelper.cs \
                    SmokeApp.Api/appsettings.Development.json; do
             test -f "$R/Backend/$f" || fail "seed is missing $f"
           done
+          # The generated filter answers domain exceptions; a hand-written one would hide it.
+          grep -q "Filters.Add<DeclaredErrorResponseFilter>" "$R/Backend/SmokeApp.Api/src/Program.cs" \
+            || fail "the seed does not register the generated error filter"
           test -d "$R/Backend/.git" || fail "the seeded repo was not git-initialised"
           ! grep -rq "{{" "$R/Backend" --exclude-dir=.git || fail "an unrendered template token reached the seed"
           python3 -c "import json,sys; g=[x['name'] for x in json.load(open(sys.argv[1]))['groups']]; sys.exit(0 if {'Domain','Infrastructure','Api'} <= set(g) else 1)" "$PF" \
