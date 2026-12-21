@@ -26,7 +26,7 @@ Newest first. An entry is **pending** until the kit release that pins it is publ
 
 ## 0.31.0
 
-**Status: pending.** Pinned by kit `v0.38.0` (jar sha256 `a7bad1ca…207b33184`; full record in [`compatibility.md`](https://github.com/specfuse/authoring/blob/main/compatibility.md) §66). Generator release date: 2026-12-21.
+**Status: published.** Pinned by kit `v0.38.0` (released 2026-12-21) (jar sha256 `a7bad1ca…207b33184`; full record in [`compatibility.md`](https://github.com/specfuse/authoring/blob/main/compatibility.md) §66). Generator release date: 2026-12-21.
 
 ### Adopt it in this order
 
@@ -81,7 +81,8 @@ Newest first. An entry is **pending** until the kit release that pins it is publ
 - **A child that is its own aggregate ignores the parent in the path** on `GET`, `PATCH` and `DELETE` (`clabonte/generator#3937`). Keep your parent check in the `…Core` override.
 - **The `If-Match` check on `{Tag}ApplicationServiceBase` can answer with another parent's child's ETag** (`#3938`).
 - **C# list responses send a renamed property under its C# name** (`varVersion` for `version`) (`#3924`).
-- **A useless `unmask` grant is usually not reported** as `ROLE_DEAD_GRANT`, although the generator's notes say it is. Measured by the kit; see `Vendor_Extensions.md` §3.1.
+- **A useless `unmask` grant is usually not reported** as `ROLE_DEAD_GRANT`, although the generator's notes say it is (`#3949`). Measured by the kit; see `Vendor_Extensions.md` §3.1.
+- **C#: no `IFieldUnmaskDecision` is generated until some property declares `x-protection.unmask`** (`#3950`), so a host moving off `IFieldUnmaskPolicy` needs that spec change first.
 - Unchanged from `0.30.0`: chain-owned events carry no tenant header (`#3295`), tenant-scoped encryption needs a direct tenant parent (`#3372`), a `draft` scenario still gets its test (`#3613`).
 
 ### New in the spec
