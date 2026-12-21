@@ -1540,7 +1540,7 @@ x-classification:
 | `sensitive` | Business-confidential data | Same snapshot/AI-access rules as `pii`. Triggers heightened audit logging on read. |
 | `confidential` | Business-confidential, not personally identifying | Same snapshot/AI-access rules as `sensitive`. May co-occur with `exposed` when shown to an entitled viewer. |
 | `financial` | Monetary amounts, balances, settlement data | Heightened audit logging. May co-occur with `exposed` — a customer seeing their own invoice total is exactly that. |
-| `credential` | Secrets that authenticate a principal | Never safe to return. MUST NOT co-occur with `exposed`. Requires `writeOnly` or `x-internal-only` (`PROTECTION_CREDENTIAL_REQUIRES_WRITE_ONLY`, ERROR, still so at generator `0.30.0`; `clabonte/generator#3616`), so it does not fit a **third-party secret the tenant stores in order to read it back**, such as the password for a supplier's website. Classify that one `confidential`, and declare its protection yourself, because `confidential` carries no `law25` floor that forces it: `atRest: encrypted`, a whole-value mask `masking: { first: 0, last: 0 }`, and an `unmask` rule naming who may read it. |
+| `credential` | Secrets that authenticate a principal | Never safe to return. MUST NOT co-occur with `exposed`. Requires `writeOnly` or `x-internal-only` (`PROTECTION_CREDENTIAL_REQUIRES_WRITE_ONLY`, ERROR, still so at generator `0.31.0`; `clabonte/generator#3616`), so it does not fit a **third-party secret the tenant stores in order to read it back**, such as the password for a supplier's website. Classify that one `confidential`, and declare its protection yourself, because `confidential` carries no `law25` floor that forces it: `atRest: encrypted`, a whole-value mask `masking: { first: 0, last: 0 }`, and an `unmask` rule naming who may read it. |
 | `cardholder` | Cardholder data (PAN and equivalents) | Never safe to return. MUST NOT co-occur with `exposed`. |
 | `sad` | PCI Sensitive Authentication Data (CVV, track, PIN block) | Never safe to return, and MUST NOT be retained after authorisation. MUST NOT co-occur with `exposed`. |
 | `untrusted` | **From generator `0.24.0`.** Authored outside the tenant's authenticated principals, such as free text a customer typed | **Mark a field when ANY ingestion path can fill it with text written outside the tenant's signed-in users**: an inbound email's subject, an uploaded file's name. Text your own staff type does not qualify, even free text. Most entities have a `notes` field, so that reading would make every write tool confirm, and a gate that always fires gets switched off. States provenance, nothing about protection. It does not satisfy `PII_FIELD_MISSING_CLASSIFICATION`: an `email` classified only `[untrusted]` is still reported, so write `[pii, untrusted]`. `PROTECTION_ATREST_REQUIRED` still applies, so declare `x-protection.atRest` beside it. It triggers no snapshot acknowledgement and no retention requirement on its own (`[pii, untrusted]` still does). Inherited by a derived DTO like any token, and also accepted at `x-entity.valueObjects.<p>.classification`. |
@@ -1792,27 +1792,35 @@ What the generated C# controller does, measured on a generated fixture:
 
 1. **Normalises** the values — each split on commas, trimmed, empties and duplicates dropped. An empty `unmask` is the same as none: every field stays masked.
 2. **Refuses an unknown name with `400`** *before* the service call. Names are the wire names in the enum, matched case-sensitively.
-3. Loads the resource, then asks who may see which field: a host-registered **`IFieldUnmaskPolicy.CanUnmaskAsync(principal, entity, fields)`** if there is one, otherwise (from generator `0.20.0`) the decision generated from `x-protection.unmask`. See "Deny by default" below.
+3. **Under `authorization.mode: scopes`, checks the entity's `unmask` scope** (generator `0.31.0`): a caller without `<domain>.<Entity>.unmask` gets the `403` of step 4 before the resource is loaded. See "The `unmask` scope" below. Then it loads the resource and asks who may see which field: a host-registered `IFieldUnmaskDecision` if there is one, otherwise the decision generated from `x-protection.unmask`. See "Deny by default" below.
 4. **If any requested field is denied, the whole request is a `403`** — there is no partial grant. The error's `type` is `unmaskForbidden` when the spec's `ErrorType` enum declares that value, otherwise the generic forbidden type (`insufficientPrivileges`).
-5. On a full grant, calls **`RecordUnmaskAsync`** with the granted fields, sets **`Cache-Control: no-store`**, and maps the response with only those fields in the clear.
+5. On a full grant, records it through **`IUnmaskAuditSink`** with the granted fields, sets **`Cache-Control: no-store`**, and maps the response with only those fields in the clear.
 
-**Deny by default, unless the spec says who may unmask.** The decision is resolved in this order, from generator `0.20.0`:
+**Deny by default, unless the spec says who may unmask.** The decision is resolved in this order, from generator `0.31.0`:
 
-1. A host-registered `IFieldUnmaskPolicy` wins, and keeps its own `RecordUnmaskAsync`.
-2. Otherwise a host-registered `IFieldUnmaskDecision`.
-3. Otherwise, **in a project where some property declares `x-protection.unmask`**, the generated `SpecFieldUnmaskDecision`, which grants what those declarations say. A field whose property declares no rule is still denied to everyone.
-4. Otherwise the generated `DenyAllFieldUnmaskPolicy`: every unmask request is refused. Through `0.19.0` this was the only default, so a host that wrote no policy refused every request.
+1. A host-registered `IFieldUnmaskDecision` wins.
+2. Otherwise the generated `SpecFieldUnmaskDecision`, which grants what the `x-protection.unmask` declarations say. A field whose property declares no rule is denied to everyone.
 
-A spec-decided grant is audited through the generated `IUnmaskAuditSink`; its default, `LoggingUnmaskAuditSink`, writes one log line naming the caller, the entity and the field names, never a value. Register your own sink to write a real audit trail. The parameter never reaches a service signature, and a create, update or list response never unmasks.
+**Both types exist only in a project where some property declares `x-protection.unmask`.** Measured at `0.31.0`: an API whose GET declares `x-unmask` over a field with no rule generates neither type, and its controller refuses every unmask request.
 
-**Generated with every `apiMapper` group, `x-unmask` or not:** `FieldMask`, `IFieldUnmaskPolicy`, `DenyAllFieldUnmaskPolicy` (in `{apiPackage}.Mappers`). A hand-written type of any of those names collides. Registering a policy in a group whose GETs declare no `x-unmask` changes nothing — the controller is the only caller. Dart and TypeScript clients send the values comma-separated and omit the key when empty; TypeScript types it as a literal union of the enum.
+> **`IFieldUnmaskPolicy` and `DenyAllFieldUnmaskPolicy` are removed in generator `0.31.0` (breaking).** Through `0.30.0` a host-registered `IFieldUnmaskPolicy` won over both decisions, and deny-all was the last resort. To migrate:
+>
+> 1. **Declare `x-protection.unmask` on each field the policy granted**, if the spec does not already. Without at least one declaration there is no `IFieldUnmaskDecision` to implement. When `roles` / `holder` can say what the policy said, stop here and delete the policy.
+> 2. Otherwise move the logic into an `IFieldUnmaskDecision`: `Decide(CallerContext, object entity, IReadOnlyCollection<string> fields)` returns the granted wire names. It is synchronous and takes the domain `CallerContext`, not a `ClaimsPrincipal`.
+> 3. Move the body of `RecordUnmaskAsync` into an `IUnmaskAuditSink`.
+>
+> A host decision also answers writes, which the policy never did.
+
+A read grant, whoever decided it, is audited through the generated `IUnmaskAuditSink`; its default, `LoggingUnmaskAuditSink`, writes one log line naming the caller, the entity and the field names, never a value. Register your own sink to write a real audit trail. The parameter never reaches a service signature, and a create, update or list response never unmasks.
+
+**Generated with every `apiMapper` group, `x-unmask` or not:** `FieldMask` (in `{apiPackage}.Mappers`). A hand-written type of that name collides. Dart and TypeScript clients send the values comma-separated and omit the key when empty; TypeScript types it as a literal union of the enum.
 
 **Diagnostics** (category *Privacy / Law 25*):
 
 | code | severity | fires on |
 |---|---|---|
 | `UNMASK_PARAMETER_ON_LIST` | **ERROR** | `x-unmask` on a POST, a DELETE or another verb, on a GET whose response is a bare `type: array` or, from generator `0.15.0`, a `{Resource}List` wrapper, or on a PUT/PATCH whose success response is a list. Through `0.19.0` it fired on **every** non-GET, PUT and PATCH included. |
-| `UNMASK_VALUE_NOT_MASKED` | **ERROR** | an enum value that is not a **top-level** masked field of the response entity — a field masked only inside a nested DTO counts as not masked |
+| `UNMASK_VALUE_NOT_MASKED` | **ERROR** | an enum value that is not a **top-level** masked field of the response entity — a field masked only inside a nested DTO counts as not masked. From generator `0.31.0` a masked value-object member is named by its dotted path, `bankingInfo.accountNumber` (§2.1) |
 | `UNMASK_FORBIDDEN_TYPE_NOT_DECLARED` | WARNING | the spec declares `x-unmask`, its `Error.type` is typed by an `ErrorType` enum, and that enum lacks `unmaskForbidden` |
 | `UNMASK_UNDECLARED` | INFO (printed as `SUGGESTION`) | a single-resource GET returns masked fields and declares no `x-unmask` — legitimate when the fields must never be revealed there |
 
@@ -1859,7 +1867,57 @@ Employee:
   holder value denies. A holder rule still grants when there is no tenant
   verification.
 - The two are **OR-ed**. `unmask: {}` declares a rule that grants nobody.
-- `scopes` is **not** accepted yet; it is `UNKNOWN_PROTECTION_SUBKEY`.
+- `scopes` is **not** accepted; it is `UNKNOWN_PROTECTION_SUBKEY`. The scope that
+  goes with a rule is implicit and per entity: see "The `unmask` scope" below.
+
+##### The `unmask` scope (generator `0.31.0`)
+
+Every entity that carries a masked field has the implicit scope
+`<domain>.<Entity>.unmask`. Nothing declares it: masking a field creates it, and
+an entity with no masked field has none. It is **AND-ed** with the field's
+`unmask` rule and never replaces it. The scope answers whether this caller may
+reveal anything on the entity; `roles` / `holder` still answer which field, on
+which row. So a `holder` caller needs the grant too.
+
+```yaml
+info:
+  x-roles:
+    HrManager: { grants: [staff.Employee.read, staff.Employee.unmask] }
+    Employee:  { grants: [staff.Employee.unmask] }    # unmask covers read
+```
+
+**Grant it in the mapping form of `info.x-roles`** (§3.1), as
+`<domain>.<Entity>.unmask` or `<domain>.unmask`. `all` does not cover it, on
+purpose: a role holding `staff.all` stops revealing until someone grants
+`unmask`. Only `"*"` covers it. `unmask` itself covers `read` (§3.2), so granting
+it to a role that could not read the entity gives it that read.
+
+**When it is checked.** Only when `?unmask=` names at least one field; a request
+without it needs `read` alone. A PUT or PATCH with `?unmask=` needs `write` **and**
+`unmask`. A missing scope answers the same `403` a denied field does.
+
+| `authorization.mode` (`Project_File.md` §16) | At run time |
+|---|---|
+| `roles` (default) | No check. The missing grant is only a WARNING from `validate` |
+| `scopes` with `shadow: true` | Refuses nothing. A read on which the scope and the rule disagree adds one to the counter `authorization.unmask_divergence` and logs `Unmask divergence for operation …` |
+| `scopes` | `403` without the grant |
+
+`authorization.unmask_divergence` is separate from `authorization.divergence`, so
+a scope cut-over that watches the second is not held up by missing `unmask`
+grants. Read both before you turn `shadow` off.
+
+| code | severity | fires on |
+|---|---|---|
+| `UNMASK_ROLE_LACKS_SCOPE_GRANT` | WARNING; **ERROR** under `scopes` without `shadow` | a role in `unmask.roles` whose grants do not cover the scope, or a `holder` rule when neither a role reaching the field (the `x-roles` of the operations whose `x-unmask` lists it) nor an implicit role covers it |
+| `OPERATION_SCOPE_UNMASK_DECLARED` | **ERROR** | an operation's `x-scopes` names an `unmask` scope |
+
+`UNMASK_ROLE_LACKS_SCOPE_GRANT` is silent when `info.x-roles` is a plain list,
+which grants nothing. Measured at `0.31.0` on a `hello-orders` copy with a masked
+`Customer.email`: no grant gives the WARNING in `roles` mode and with `shadow`,
+and the ERROR in `scopes`; `customer.Customer.unmask` or `customer.unmask` clears it.
+
+> **Pin before you grant.** On a jar older than `0.31.0` an `unmask` grant is
+> `ROLE_GRANT_INVALID` (ERROR), so `validate` fails. Measured on `0.30.0`.
 
 **A masked field in no `x-unmask` enum** cannot be revealed by any request, and
 no diagnostic says so: `UNMASK_RULE_UNDECLARED` only judges fields an enum lists.
@@ -1888,9 +1946,8 @@ level, and requires `holder` to carry both members with a `caller` of the form
 `caller.<identifier>`. Those mirror `UNKNOWN_PROTECTION_SUBKEY` and the shape half
 of `UNMASK_HOLDER_INVALID`. Whether the field is masked, whether `holder.property`
 exists with the right type, and both WARNINGs need the schema and the operations,
-so they are `validate`'s. The jar also parses `unmask` inside a value object's
-usage-site `protection` (§2.1), because the sub-key set is shared; the kit has no
-measured case of it doing anything there.
+so they are `validate`'s. From generator `0.31.0` `unmask` also works inside a value
+object's usage-site `protection`, on a member that declares `masking` (§2.1).
 
 > **Pin before you declare.** A jar older than `0.20.0` does not know `unmask`:
 > it reports `UNKNOWN_PROTECTION_SUBKEY` (ERROR), so `validate` fails on every
@@ -1917,11 +1974,10 @@ genuinely means that value has to say so.
   on such a field the parameter is checked and changes nothing else.
 - **The response stays masked**, carries no `Cache-Control: no-store`, and no
   audit record is written: the request discloses nothing.
-- **A host `IFieldUnmaskPolicy` is not consulted on a write.** It is typed on
-  `ClaimsPrincipal`, which the Domain service cannot call. A write is decided by
-  a host `IFieldUnmaskDecision`, else by `SpecFieldUnmaskDecision`. So a field
-  whose read your policy grants, but whose property declares no `unmask`, is
-  `403` on a write.
+- **The same decision answers a write**: a host `IFieldUnmaskDecision`, else
+  `SpecFieldUnmaskDecision`. Under `authorization.mode: scopes` the caller needs
+  the entity's `write` and `unmask` scopes (generator `0.31.0`). With `shadow`, a
+  write logs the scope decision and counts nothing.
 - **An application operation** (`x-operation: category: coordination`) gets the
   normalisation, the `400` and the request carried on `CallerContext`, but **your
   application service must call `UnmaskGrant.Require` itself**, and then
@@ -2588,7 +2644,11 @@ Restaurant:
       x-tenant-timezone: true
 ```
 
-With the marker, a tool scoped to that tenant keeps each `date-time` in UTC and adds a `<name>Local` twin plus one `localTimeZone: { id, status }` at the result root. `x-time: floating` keeps a property out of the twins. REST is unchanged, and a spec with no marker generates byte-identical tools. The MCP behaviour, the `status` values and the `MCP_TENANT_TIMEZONE_*` findings are in `Project_File.md` §1.5. The marker on a non-string or on an entity that is neither tier is `MCP_TENANT_TIMEZONE_MISPLACED`; on two properties of one tier, `MCP_TENANT_TIMEZONE_AMBIGUOUS`.
+With the marker, a tool scoped to that tenant keeps each `date-time` in UTC and adds a `<name>Local` twin plus one `localTimeZone: { id, status }` at the result root. `x-time: floating` keeps a property out of the twins. REST is unchanged, and a spec with no marker generates byte-identical tools.
+
+**A floating value is also a wall clock on the way in (generator `0.31.0`, C#).** An MCP tool input marked `x-time: floating` keeps the clock digits the caller sent and drops any offset: `17:00-05:00`, `17:00Z` and `17:00` all reach the service as 17:00. Through `0.30.0` the offset was applied, so on a UTC host `17:00-05:00` arrived as 22:00 (`clabonte/generator#3802`). The advertised input is a plain string that asks for no offset. A floating **query or path parameter**, and a **list** of floating times, are still read as instants. REST request models are unchanged. So mark every wall-clock `date-time` that an MCP write takes.
+
+ The MCP behaviour, the `status` values and the `MCP_TENANT_TIMEZONE_*` findings are in `Project_File.md` §1.5. The marker on a non-string or on an entity that is neither tier is `MCP_TENANT_TIMEZONE_MISPLACED`; on two properties of one tier, `MCP_TENANT_TIMEZONE_AMBIGUOUS`.
 
 ---
 
@@ -2658,6 +2718,29 @@ valueObjects:
       secretDigest:    { atRest: hashed, rationale: "Never read back in plaintext." }
       # capturedAt is not listed, and inherits the default: none
 ```
+
+> **⚠ The per-member form silently left members in plaintext before generator `0.31.0`.** The generator looked each member up by its C# or Python name (`TransitNumber`, `transit_number`) instead of its spec name (`transitNumber`), missed it, and mapped **plaintext columns** (`clabonte/generator#3863`). Measured with `accountNumber: { atRest: encrypted }`: `0.30.0` maps `BankingInfoAccountNumber` and reports nothing; `0.31.0` maps `BankingInfoAccountNumberCiphertext`. The scalar form was never affected. If you regenerated from a per-member declaration on an older jar, **do not apply an EF migration scaffolded from that output**: it drops the ciphertext columns and destroys the stored data. Regenerate at `0.31.0` and scaffold again.
+
+**A member can be masked, too (generator `0.31.0`, C#).** `masking` on a member of the per-member form hides that member at this usage site only; another entity embedding the same value object still returns it in clear:
+
+```yaml
+valueObjects:
+  bankingInfo:
+    storage: 'flatten'
+    queryable: []
+    protection:
+      accountNumber:
+        atRest: encrypted
+        masking: { first: 0, last: 4 }
+        unmask: { roles: [PayrollManager] }
+```
+
+- The member is named by its dotted path, `bankingInfo.accountNumber`, in `maskedProperties`, in an `x-unmask` enum and in the unmask decision. Masking it draws `MASKED_PROPERTIES_NOT_DECLARED` on an entity that declares no `maskedProperties`.
+- **A write keeps the stored member** when the body leaves it empty or carries exactly the masked form a read returned, so a client can send back what it read. A granted `?unmask=` does not lift that check.
+- **Only a declared `masking` masks.** An encrypted member with none reads in clear; the default mask of a top-level encrypted string does not apply here.
+- **A list of value objects is still not masked**: `VALUE_OBJECT_MEMBER_MASKING_UNSUPPORTED` (WARNING). Embed one value object, or move the member to a top-level property.
+
+Through `0.30.0` a member's `masking` was ignored, and measured on that jar nothing reported it. **Clients that displayed the full member start receiving the masked form after the regen.**
 
 The disambiguation is the generator's own (`ProtectionDefinition.isSubKey` over the map's key set), and it has one sharp edge worth knowing: a value object with a **member actually named** `masking`, `rationale` or any other sub-key cannot use the per-member form, because that member's name makes the object parse as the scalar shape instead. Rename the member or declare the scalar form deliberately.
 
@@ -2895,13 +2978,14 @@ validation and in every generated runtime:
 - a **domain** grant (`order.read`) covers every entity in that domain, including `order.Order.read`;
 - an **entity** grant (`order.Order.read`) covers only that entity — never the domain-level scope `order.read`;
 - `all` covers `read`, `write` and `delete`; **`delete` is disjoint from `write`**, as in §3.2;
+- `unmask` covers `unmask` and `read`, and nothing but `"*"` or another `unmask` grant covers it: not `all`, `write` or `delete` (generator `0.31.0`, §1.5 "The `unmask` scope");
 - `"*"` is the only wildcard and covers everything. `<domain>.*` is **not** a second spelling of `<domain>.all` — it is refused as `ROLE_GRANT_INVALID` (ERROR);
 - segments match **case-insensitively**, because identity providers normalise scope case at introspection.
 
 A principal's effective roles at runtime are its claimed roles plus every
 `implicit: true` role.
 
-**The coherence rules.** Ten codes, all category `DDD`. Their severity is set
+**The coherence rules.** Ten codes, all category `DDD`, plus two for the `unmask` scope from generator `0.31.0` (§1.5). Their severity is set
 by the project file's `authorization.mode` (`Project_File.md` §16): `scopes`
 raises every WARNING row except the last two to ERROR.
 
@@ -2915,7 +2999,7 @@ raises every WARNING row except the last two to ERROR.
 | `OPERATION_ROLE_LACKS_SCOPE` | a role in an operation's `x-roles` does not cover every scope that operation requires | WARNING | ERROR |
 | `OPERATION_SCOPE_NOT_GRANTED` | an operation's scope that no role in its `x-roles` covers | WARNING | ERROR |
 | `OPERATION_ROLE_UNLISTED` | a role **not** in an operation's `x-roles` (and neither superuser nor implicit) whose grants cover every scope the operation requires — admitted under `scopes`, refused under `roles`. Skipped when the operation's `x-roles` lists an implicit role | WARNING | ERROR |
-| `ROLE_DEAD_GRANT` | a grant that covers no scope any operation requires | WARNING | WARNING |
+| `ROLE_DEAD_GRANT` | a grant that covers no scope any operation requires, nor the `unmask` scope of an entity with a masked field. **A useless `unmask` grant is usually not reported**: `unmask` covers `read`, so on an entity with no masked field it still counts as live when some operation requires that entity's `read`. Measured at `0.31.0`: `order.OrderLine.unmask` is silent, `tenant.Tenant.unmask` (no operation reads `Tenant`) is reported | WARNING | WARNING |
 | `SCOPE_UNHELD` | a required scope no non-superuser role covers (a superuser's `"*"` does not count; an operation listing only superuser roles is exempt) | WARNING | WARNING |
 
 Every rule except `OPERATION_SCOPE_UNBOUND` is **inert on a sequence-form
@@ -2984,7 +3068,7 @@ x-scopes: string[]  # Array of scope names, each matching the grammar below
 |---|---|---|---|
 | `<domain>` | kebab-case | a key of `info.x-domains` | yes |
 | `<Entity>` | PascalCase | a schema carrying `x-entity` | no |
-| `<operation>` | lowercase | `read` \| `write` \| `delete` \| `all` | yes |
+| `<operation>` | lowercase | `read` \| `write` \| `delete` \| `all`; in a role's grants also `unmask` (generator `0.31.0`) | yes |
 
 ```yaml
 order.read                    # domain-level  — every entity in `order`
@@ -2994,7 +3078,7 @@ work-orders.WorkOrder.write   # kebab domain, PascalCase entity
 
 A scope grants at **domain level** (two segments) or **entity level** (three). Use entity level when the operation acts on one entity, and domain level when it spans several — a cross-entity search, a report, a domain-wide administrative action.
 
-**Parse from the right, and count segments.** The last segment is always the operation, drawn from a closed four-member set; two segments is domain-level, three is entity-level. The casing convention is enforced and worth keeping — each segment announces which registry it came from — but it is **not** what distinguishes the two forms. Some identity providers normalise scope case at token introspection; where that happens, `order.Order.read` and `order.order.read` collapse into one string, and anything that resolved on case would then resolve the collapsed form differently from the authored one. Segment counting survives it.
+**Parse from the right, and count segments.** The last segment is always the operation, drawn from a closed set; two segments is domain-level, three is entity-level. The casing convention is enforced and worth keeping — each segment announces which registry it came from — but it is **not** what distinguishes the two forms. Some identity providers normalise scope case at token introspection; where that happens, `order.Order.read` and `order.order.read` collapse into one string, and anything that resolved on case would then resolve the collapsed form differently from the authored one. Segment counting survives it.
 
 #### The operations
 
@@ -3004,10 +3088,13 @@ A scope grants at **domain level** (two segments) or **entity level** (three). U
 | `write` | create and modify |
 | `delete` | remove |
 | `all` | `read` + `write` + `delete` |
+| `unmask` | reveal the entity's masked fields, and `read`. **Granted to a role, never required by an operation** (generator `0.31.0`) |
 
 **`delete` is disjoint from `write`, not a subset of it.** That is the point of separating them: destruction is not modification, and edit-without-delete is the split projects most often want. If `write` implied `delete` there would be no way to express it.
 
 **`all` is a scope worth *granting*; it is almost never a scope worth *requiring*.** An operation performs one action, so `x-scopes: [order.all]` on a `GET` demands delete rights in order to read. Declare the operation's actual action. Requiring `all` at an endpoint is a WARNING (`specfuse-auth-scopes-all-on-operation`), not an error — a deliberately broad administrative endpoint is a real if rare case — and declaring `all` alongside a narrower sibling on the same operation is reported more sharply, because the narrower entry grants nothing extra and a later attempt to narrow that operation will silently fail to narrow it.
+
+**`unmask` is a grant, not a requirement (generator `0.31.0`).** Every entity with a masked field has the scope `<domain>.<Entity>.unmask` without anyone declaring it, and the generated server checks it only when `?unmask=` names a field. So it goes in a role's `grants`, and naming it in an operation's `x-scopes` is an error twice over: `OPERATION_SCOPE_UNMASK_DECLARED` from `validate` and `specfuse-auth-scopes-shape` from the lint. `all` leaves it out deliberately. Who needs it, what each authorization mode does and the findings are in §1.5, "The `unmask` scope".
 
 #### There is no `admin.*` prefix
 
@@ -3024,7 +3111,7 @@ x-scopes: [template.Template.write]
 
 | rule | severity | enforces |
 |---|---|---|
-| `specfuse-auth-scopes-shape` | error | segment count, the closed operation set, kebab-case domain, PascalCase entity, and that a domain is not named for an operation |
+| `specfuse-auth-scopes-shape` | error | segment count, the closed operation set (`unmask` is refused, with its own message), kebab-case domain, PascalCase entity, and that a domain is not named for an operation |
 | `specfuse-auth-scopes-registry` | error | the domain segment is a member of `info.x-domains`; the entity segment names an `x-entity` schema **whose `x-entity.domain` equals the domain segment** |
 | `specfuse-auth-scopes-all-on-operation` | warn | `all` required at an endpoint, and `all` declared alongside a narrower sibling |
 
@@ -3287,6 +3374,10 @@ x-operation:
       type: string
       enum: [aggregate, coordination, resource, query]  # reference, admin, discovery: removed in generator 0.5.4
       description: Operation category for code generation patterns
+    webhook:        # generator 0.31.0
+      type: boolean
+      default: false
+      description: An external provider calls this operation; leave it out of every generated client
     codeGenHints:   # read by nothing — see the banner above
       type: object
       properties:
@@ -3307,6 +3398,19 @@ x-operation:
           default: false
           description: Whether this operation requires transaction management
 ```
+
+**`webhook: true` — an operation only an external provider calls (generator `0.31.0`).** Set it on a receiver that Stripe, SendGrid or another provider posts to. Every generated client then leaves the operation out: the Dart package, the TypeScript package and the C# `apiClient` / `apiClientFake` (logged as `csharp-client-webhook-receiver`). A tag holding only webhook receivers gets no client file. **The server is unchanged**: controller, service, functional tests and Markdown docs still generate, and the body's schema is still a DTO.
+
+```yaml
+/webhooks/stripe:
+  post:
+    x-operation: { category: coordination, webhook: true }
+```
+
+- **Nothing changes until you mark an operation.** The generator never guesses: `x-public: true` with `security: []` describes a public endpoint as well as a webhook.
+- After marking one, delete any call site, override or fake of it in client code; it no longer compiles against the regenerated client.
+- It declares who calls the operation, not how the call is authenticated. There is still no vocabulary for the provider's signature (`clabonte/generator#2169`).
+- **Pin first.** `0.30.0` refuses the key with `INVALID_EXTENSION_KEY` (ERROR). Measured. `extensions --format json` does not list it.
 
 **Operation Categories**:
 
@@ -4218,7 +4322,7 @@ x-trigger-when: "After.status == 'archived' && Before.status != 'archived'"
 | Construct | Allowed | Notes |
 |---|---|---|
 | `Before.<field>` / `After.<field>` references | ✅ | Top-level snapshot fields |
-| Nested paths via dot (`After.address.city`) | ✅ | Owned value-object subfields only |
+| Nested paths via dot (`After.address.city`) | ✅ | Owned value-object subfields only. Use the spec's names at every level. Through generator `0.30.0` a nested name had to be PascalCase (`After.address.City`), or it failed with `TRIGGER_WHEN_UNKNOWN_FIELD`; from `0.31.0` both spellings pass and generate the same code (`clabonte/generator#3858`) |
 | Field-to-field comparisons (`After.startDate > After.endDate`) | ✅ | Both sides must be snapshot fields |
 | Comparison operators (`==`, `!=`, `<`, `<=`, `>`, `>=`) | ✅ | |
 | Boolean composition (`&&`, `||`, parens) | ✅ | |

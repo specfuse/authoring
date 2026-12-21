@@ -177,6 +177,10 @@ variant_green "a test double in a *UnitTests project"
 git rm -q .gitignore
 variant_green "no .gitignore at all"
 
+printf '{"generatorVersion":"0.31.0","group":"Domain","specsCommit":null}\n' \
+  > "$PREFIX.Domain/gen-src/specfuse-stamp.Domain.json"
+variant_green "a provenance stamp in gen-src/ (generator 0.31.0)"
+
 # ── Temporary patches: every state apply-gen-patches.sh must tell apart ───
 echo "── temporary patches"
 expect_patches() {  # <exit> <text the output must contain> [args...]

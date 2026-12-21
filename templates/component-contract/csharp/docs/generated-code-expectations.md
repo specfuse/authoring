@@ -20,6 +20,12 @@ Every generated file is a `.g.cs` under a `gen-src/` folder, opens with
 file from analyzers and formatters; the folder and the extension are what the
 regen's clean step keys on. Enforced by `GEN-001` to `GEN-005`.
 
+One file under `gen-src/` is not C#: `specfuse-stamp.<group>.json`, which every
+group writes from generator 0.31.0. It names the specs commit and the generator
+version the folder was built from. Commit it. `"specsDirty": true` in it means
+the regen ran from uncommitted specs; regenerate from a clean checkout before
+merging.
+
 ## Layering
 
 `__Prefix__.Domain` depends on nothing in the solution. `__Prefix__.Infrastructure`

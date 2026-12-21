@@ -1,12 +1,12 @@
 {
-  "kit_version": "0.37.0",
+  "kit_version": "0.38.0",
   "min_java": 21,
   "generator": {
-    "version": "0.30.0",
-    "asset": "specfuse-generator-0.30.0.jar",
-    "sha256": "5899aa2cc4ed44fb5754ae905f7e24b93ad212e98899d1645b2d65872931737c",
+    "version": "0.31.0",
+    "asset": "specfuse-generator-0.31.0.jar",
+    "sha256": "a7bad1ca3c267f265386904e011222a2c64fdbd18a2131b27d35301207b33184",
     "release_repo": "Specfuse/generator-dist",
-    "release_tag": "v0.30.0"
+    "release_tag": "v0.31.0"
   },
   "_note": "Pin the kit<->generator contract here. On each generator release: set version/asset/sha256/release_tag, then publish a matching kit patch. sha256=PENDING means no generator is bundled yet; `specfuse authoring generate` will refuse with a clear message until a real jar is pinned."
 }

@@ -54,6 +54,9 @@ filesets:
       - "*/gen-src/**"
     exclude:
       - "*/gen-src/**/*.cs"
+      # The provenance stamp every group writes from generator 0.31.0: which
+      # specs commit and generator version this folder was built from.
+      - "*/gen-src/specfuse-stamp.*.json"
   all_cs:
     include:
       - "**/*.cs"

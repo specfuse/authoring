@@ -707,23 +707,22 @@ Content-Type: application/json
 { "contactEmail": "new@example.com" }
 
 Response: 400 Bad Request
-Content-Type: application/problem+json
+Content-Type: application/json
 
-{
-  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
-  "title": "One or more validation errors occurred.",
-  "status": 400,
-  "errors": {
-    "If-Match": ["The If-Match field is required."]
-  }
-}
+[{
+  "id": "0HNQVI9DDUQ86:00000001-1",
+  "type": "validationError",
+  "code": 400,
+  "message": "The ifMatch field is required.",
+  "field": "If-Match"
+}]
 ```
+
+This is the shape from generator `0.31.0`, for an operation whose `400` declares `Error` or a list of it (`clabonte/generator#3817`). Through `0.30.0`, and still for a `400` that declares neither, the body is ASP.NET's `ValidationProblemDetails` (`application/problem+json`, with an `errors` map keyed by field). See "The error body is the one the operation declares" in section 5.
 
 **Do not declare a `428` response.** `If-Match` is `required: true`, so an absent
 header is rejected by model validation — before the action method, before the
-concurrency gate, before any code you or the generator wrote gets to run. The
-body is `ValidationProblemDetails`, not the error envelope in section 5, because
-nothing in the pipeline had reached the point of producing one. There is no
+concurrency gate, before any handler code gets to run. There is no
 generated path that can return `428`: the generator emits no
 `PreconditionRequiredException` and carries no `428` in any template, and since
 generator 0.8.0 it reports every declaration as an ERROR
@@ -1178,6 +1177,7 @@ components:
 - Use **403** when the caller lacks the role, scope or membership for the operation, or the route names a tenant the caller does not belong to.
 - Use **404** when the resource truly doesn't exist **or** when you intentionally do not disclose existence (prefer 404 to prevent information leaks when ambiguous).
 - **A row the caller may not see answers 404 in generated C# (generator `0.21.0`).** In a project that declares `tenancy` (`Project_File.md` §4.1), the generated `Tenant` query filter hides another tenant's rows, and an entity that declares `x-entity.visibility` hides rows outside the caller's sub-tenant or grant. The by-id query then finds nothing, so the generated get, update and delete answer `404`, and a list leaves those rows out. Through `0.20.0` the generated code filtered nothing by tenant: another tenant's id reached the generated service unless a hand-written check refused it first. A client or Arazzo scenario that asserted `403` for another tenant's row now sees `404`. A hand-written `ITenantResourceCheck` that answers `403` on a route's tenant parameter still answers `403`. Declare both responses where both can happen.
+- **A child addressed under the wrong parent answers 404** in generated C# (generator `0.31.0` for `DELETE` and `PUT`; `GET` and `PATCH` already did). Through `0.30.0`, `DELETE /orders/{orderId}/notes/{noteId}` loaded the note by its own id and ignored the order, so a caller authorized for one order could delete another order's note (`clabonte/generator#3925`). **Not covered:** a child that is itself an aggregate is still loaded by its own id, whatever parent the path names (`#3937`). Until that is fixed, check the parent in the hand-written `…Core` override, or address the child directly (section 0).
 
 Other errors still apply as per earlier guidance:
 - **405 Method Not Allowed** (include `Allow`)
@@ -1186,6 +1186,7 @@ Other errors still apply as per earlier guidance:
 - **422 Unprocessable Entity** (the request's own content cannot be acted on, whatever the stored state) — narrow; declare it only where a handler raises it, see section 2.2 below
 - **412 Precondition Failed** (`If-Match` mismatch — a *missing* `If-Match` is a `400`, see section 2)
 - **415 Unsupported Media Type**. From generator `0.29.0` an operation whose `requestBody` declares `required: false` binds a body-less call as `null` instead of answering `415` before the action runs (C#, `clabonte/generator#3728`). A required body is unchanged.
+- **400 Bad Request** for a list that breaks its declared bounds. From generator `0.31.0` the C# request DTOs enforce `minItems`, `maxItems` and `uniqueItems`, keyed by the member; before, an empty, oversized or duplicated list reached the handler (`clabonte/generator#3776`). On an `Update*` body they are checked only when the member is sent. Lists inside a value object are not covered yet. Check the bounds you already declare against what clients send.
 - **400 Bad Request** for a value that breaks a declared string `format`. From generator `0.29.0` the C# request DTOs enforce most formats, so a malformed `email`, `uri` or `e164` that used to be stored is refused, keyed by the field (`Vendor_Extensions.md` §1.12).
 
 **Unknown fields in requests**: ignored at all nesting levels; on 2xx responses server may include `X-Ignored-Fields`/`X-Ignored-Params`.
@@ -1442,6 +1443,7 @@ Through generator `0.14.0`, the generated C# `UnprocessableEntityException` desc
 
 - URL versioning: `/v{major}`; only current major served.
 - The version goes in each path (`/v1/customers`), never in `servers[].url`. The generated C# controllers and functional tests prefix every route with the path part of the server URL, while the generated Dart and TypeScript clients use the path alone, so `/v1` in both gives the server `/v1/v1/customers` and the clients `/v1/customers`. Declare the host, plus any non-version base path, as the server URL (`specfuse-server-url-no-version`, WARNING).
+- Mark a deprecated operation or property `deprecated: true`. From generator `0.31.0` the generated Dart and TypeScript code carries the mark, so editors strike the member through and a consumer's analyzer reports each use (`clabonte/generator#3897`).
 - Deprecation headers during 180-day window: `Deprecation`, `Sunset`, `Link`(rel="deprecation").
 - After sunset: **410 Gone** if it existed in this major; **404 Not Found** if it never existed.
 - Discovery endpoints: `GET /versions`, `GET /changelogs` (path segments follow camelCase rule; here, lowercase is acceptable).
@@ -1453,7 +1455,7 @@ Through generator `0.14.0`, the generated C# `UnprocessableEntityException` desc
 - Bearer JWT (RS256). `iss` and `aud` are project-specific (e.g., `iss=https://<tenant>.auth0.com/`, `aud=https://api.{project-host}/`).
 - Access token lifetime and rotating refresh window are project-defined (typical defaults: 60-minute access token, ≤ 30-day refresh).
 - **Roles**: The project defines its closed role set (project-specific). Declare it in the **`info.x-roles`** registry — not a schema enum; the generator validates every `x-roles` member against it and reports a non-member as `OPERATION_UNKNOWN_ROLE` (ERROR). With no `info.x-roles` the check disables itself with a WARNING and a typo'd role passes silently. See `Vendor_Extensions.md` §3.1. All secured endpoints declare allowed roles via the `x-roles` vendor extension; anonymous ones declare `x-public` instead.
-- **Scopes**: Use `<domain>[.<Entity>].<operation>` — a kebab-case domain from `info.x-domains`, an optional PascalCase entity, and one of `read` / `write` / `delete` / `all` (e.g. `customer.Customer.read`, `order.read`). **Not keyed on the endpoint's tag**: tags are many-to-one against domains, so a tag-keyed scope cannot be resolved back to an owning domain. All secured endpoints declare required scopes via the `x-scopes` vendor extension. Full grammar and rules: `Vendor_Extensions.md` §3.2.
+- **Scopes**: Use `<domain>[.<Entity>].<operation>` — a kebab-case domain from `info.x-domains`, an optional PascalCase entity, and one of `read` / `write` / `delete` / `all` (e.g. `customer.Customer.read`, `order.read`). A fifth verb, `unmask`, is granted to roles and never required by an operation (generator `0.31.0`). **Not keyed on the endpoint's tag**: tags are many-to-one against domains, so a tag-keyed scope cannot be resolved back to an owning domain. All secured endpoints declare required scopes via the `x-scopes` vendor extension. Full grammar and rules: `Vendor_Extensions.md` §3.2.
 - ABAC with a project-specific custom claim namespace (e.g., `https://{project-host}/claims`):
   - Enforce tenant context first; optionally also narrower scope context.
   - Permit self-service flows with appropriate checks.
@@ -2798,6 +2800,28 @@ If `Error` also declares an `automatedDecision` property naming a schema, the co
 
 **`id` follows the schema from `0.18.0`.** The exceptions set `Error.Id` to `Guid.NewGuid().ToString()` for the kit's plain-string `id`, and to `Guid.NewGuid()` for a `format: uuid` one. Through `0.17.0` it was `<entry assembly>-<UTC ticks>`, which two errors raised in the same tick shared. Treat `id` as opaque: it identifies one error occurrence in logs and support requests, and its format is not a contract.
 
+### The error body is the one the operation declares (generator `0.31.0`, C#)
+
+The generated C# API answers `400`, `401`, `403`, `404`, `409`, `412`, `422` and `500` with the schema the operation declares for that status. Through `0.30.0` it answered a list of `Error` whatever the spec said. So the response components are now a contract the server keeps, and **the shape on the wire changes at the regen** wherever a spec declares anything but a list:
+
+| The operation declares | The body is |
+|---|---|
+| `Error` (the kit's `401`, `403`, `404`, `409`) | the first error, alone |
+| an array of `Error` (the kit's `400`) | every error |
+| an envelope, such as the `412` body in section 2 | the envelope, its recognised members filled |
+| nothing for that status | the list of errors |
+
+**Members the server can fill in an envelope:** one member typed `Error` or an array of `Error`, whatever its name; `currentVersion`, a string; and `currentResource`, an object or an open map. On a `412` the server fills the current resource with its GET model, protected fields masked, and sends the current `ETag`. A **required** member it cannot fill is `ERROR_RESPONSE_MEMBER_UNFILLED` (WARNING): make it optional or use one of those shapes.
+
+Measured on `hello-orders` at `0.31.0`: a stale `If-Match` answers `412` with an `ETag` and `{ "errors": […], "currentResource": {…} }`, and an unknown id answers `404` with a single `Error` object.
+
+- **An exception nobody maps** answers `500` with one generic error and no exception text.
+- **A lost race in hand-written code** answers `412` when the request's `If-Match` named a tag, and `409` when it was `*` or absent. Before, it was a `500`.
+- **A duplicate child saved through its parent** answers `409` instead of `500` when it breaks the child's `uniqueBy` (`clabonte/generator#3907`).
+- **For a status, header or exception of your own**, such as a `429` with `Retry-After`, register an `IExceptionResponseMapper`.
+
+This works only while no host exception filter answers first. A C# host that has its own must follow [`csharp-component-guide.md`](../docs/csharp-component-guide.md) §9.8.
+
 ### Error Types and Common Reasons
 
 | HTTP status | `type` | Retryable | Common `reason` values |
@@ -3346,9 +3370,9 @@ parameters:
 
 Advanced patterns for enterprise-scale AI integration:
 
-#### 8. Webhooks — not yet specified
+#### 8. Webhooks — receivers only
 
-Webhooks have no Specfuse vocabulary yet: nothing in the kit or the generator declares, validates or generates them. Tracked in `clabonte/generator#2169` (inbound) and `clabonte/generator#2170` (outbound); until they land, do not model a webhook surface in the spec.
+**An inbound receiver can be declared from generator `0.31.0`.** Mark the operation `x-operation.webhook: true` and every generated client leaves it out, while the server still generates it (`Vendor_Extensions.md` §5.1). That is all the vocabulary there is: nothing declares the provider's signature or its event id, so verify both in hand-written code (`clabonte/generator#2169`). Outbound webhooks have no vocabulary at all (`clabonte/generator#2170`); do not model them in the spec.
 
 #### 9. Transaction Support
 **Purpose**: Multi-step operations with rollback capability.

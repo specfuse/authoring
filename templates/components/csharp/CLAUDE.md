@@ -9,7 +9,7 @@
 ## Where hand-written code goes
 
 - `src/` in each project. Extend generated types with `partial` classes, or derive from the generated `*Base` classes.
-- `{{Prefix}}.Api/src/Program.cs` wires the generated registrations. `Utils/UserHelper.cs` maps claims to the caller the generated controllers expect, and `Filters/ExceptionFilter.cs` maps domain exceptions to HTTP.
+- `{{Prefix}}.Api/src/Program.cs` wires the generated registrations. `Utils/UserHelper.cs` maps claims to the caller the generated controllers expect. The generated `DeclaredErrorResponseFilter` maps domain exceptions to HTTP; map an exception of your own with an `IExceptionResponseMapper`, not a second exception filter.
 
 ## The guide
 

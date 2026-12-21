@@ -132,7 +132,7 @@ Relative paths in the project file are interpreted **relative to the JVM's worki
 
 ### Environment variables
 
-The generator currently honours no environment-variable overrides for the project-file path or its fields. Every path is taken verbatim from the file.
+The generator honours no environment-variable overrides for the project-file path or its fields. Every path is taken verbatim from the file. One variable affects the output: `SPECFUSE_SPECS_COMMIT` (or `-Dspecfuse.specsCommit`) overrides the specs commit written to each provenance stamp (§8.9, generator `0.31.0`).
 
 ---
 
@@ -213,8 +213,8 @@ tools:
 
 | Level | Keys |
 |---|---|
-| Manifest | `server`, `tools`, `budget`, `tokenBudget`, `evalThreshold`, `resources` |
-| Tool | `toolName`, `kind` (`tool`, `prompt`), `source`, `title`, `description`, `entities`, `fieldSet`, `responseFields`, `previewTool`, `requiresConfirmation`, `confirmation` (`0.27.0`), `inputs` (`0.27.0`), `output` (`0.28.0`), `maxPageSize`, `examples`, `x-version` |
+| Manifest | `server`, `tools`, `budget`, `tokenBudget`, `evalThreshold`, `resources`, `languages`, `defaultLanguage`, `requires` (all three `0.31.0`) |
+| Tool | `toolName`, `kind` (`tool`, `prompt`), `source`, `title`, `description`, `entities`, `fieldSet`, `responseFields`, `previewTool`, `requiresConfirmation`, `confirmation` (`0.27.0`), `inputs` (`0.27.0`), `output` (`0.28.0`), `summary` (`0.31.0`), `maxPageSize`, `examples`, `x-version`. From `0.31.0` `title` may be a map of language to text |
 | `inputs[]` entry | `name`, `type` (`string`, `integer`, `number`, `boolean`), `format` (`uuid`, `date`, `date-time`), `required` (default `true`), `description` |
 | `source.type` | `operation`, `workflow`, `composite` |
 | Resource | `name`, `enum`, `schema` |
@@ -235,9 +235,40 @@ tools:
 
 **Structured content uses the API's JSON names (`0.29.0`, C#).** `mcpHost` writes every tool's structured content with the host's MVC `JsonOptions`, so a nested value object reaches an MCP client under the names REST gives it (`code`, `shiftId`), not PascalCase (`clabonte/generator#3729`). A client that read the PascalCase keys must move to the REST names.
 
-**`tools/list` shows a caller only the tools it may run (`0.30.0`, C#).** Each server's generated `Add{Server}Tools` registers a filter that checks each backing operation's scopes against the caller's grants and, under `AddSpecfuseMcp`, the token's consented scopes. A tool whose operations declare no scope stays listed; an unauthenticated caller sees none. The tenant half of the decision still happens at call time, and a refusal still does not name the missing scope (`clabonte/generator#3573`). A consumer test that lists tools as an under-scoped or anonymous caller now sees fewer.
+**`tools/list` shows a caller only the tools it may run (`0.30.0`, C#).** Each server's generated `Add{Server}Tools` registers a filter that checks each backing operation's scopes against the caller's grants and, under `AddSpecfuseMcp`, the token's consented scopes. A tool whose operations declare no scope stays listed; an unauthenticated caller sees none. The tenant half of the decision still happens at call time. From `0.31.0` a refusal for a missing scope names it (below). A consumer test that lists tools as an under-scoped or anonymous caller now sees fewer.
 
-**A tool speaks the tenant's local time (`0.30.0`).** Mark the string property of the tenant or sub-tenant entity that holds its IANA zone with `x-tenant-timezone: true` (`Vendor_Extensions.md` §1.13). A tool scoped to that tenant keeps each `date-time` in UTC, adds a `<name>Local` twin with the zone's offset, and adds `localTimeZone: { id, status }` once at the result root. `status` is `resolved`, `not_set`, `unknown_id`, `not_scoped`, `not_authorized` or `unavailable`; a failed lookup never fails the call. A tool with no tenant input takes the tenant from what it returns. `x-time: floating` keeps a wall-clock `date-time` out of the twins, and write tools still take wall-clock digits. A spec with no marker gets no twins: its tools are byte-identical. The generator verified this on fixtures, not on a real consumer (follow-ups `clabonte/generator#3779`, `#3782`, `#3783`, `#3784`).
+**A tool speaks the tenant's local time (`0.30.0`).** Mark the string property of the tenant or sub-tenant entity that holds its IANA zone with `x-tenant-timezone: true` (`Vendor_Extensions.md` §1.13). A tool scoped to that tenant keeps each `date-time` in UTC, adds a `<name>Local` twin with the zone's offset, and adds `localTimeZone: { id, status }` once at the result root. `status` is `resolved`, `not_set`, `unknown_id`, `not_scoped`, `not_authorized` or `unavailable`; a failed lookup never fails the call. A tool with no tenant input takes the tenant from what it returns. `x-time: floating` keeps a wall-clock `date-time` out of the twins, and write tools still take wall-clock digits. A spec with no marker gets no twins: its tools are byte-identical. The generator verified this on fixtures, not on a real consumer (follow-ups `clabonte/generator#3782`, `#3784`).
+
+**A tool can say what the person is confirming (`0.31.0`, C#).** `summary` is one sentence per language, filled with facts the server reads, so the person approves "Publish the roster for the week of 2026-12-21 (42 shifts)" rather than raw arguments:
+
+```yaml
+server: scheduling
+budget: 20
+languages: [en, fr]
+defaultLanguage: en
+tools:
+  - toolName: publish-roster
+    title: { en: Publish the roster, fr: Publier l'horaire }
+    kind: tool
+    source: { type: operation, operationId: publishRoster }
+    confirmation: server
+    summary:
+      from: get-roster
+      en: "Publish the roster for the week of {weekStart} ({shiftCount} shifts)."
+      fr: "Publier l'horaire de la semaine du {weekStart} ({shiftCount} quarts)."
+```
+
+- `from` names a tool of the same server that reads, or a preview. The server runs it as the same caller, with the write's arguments. Each `{placeholder}` is a top-level member of its output, so the values are never the model's.
+- A tool with no usable summary is still confirmed: with its title, reversibility and effects first on a server that declares `languages`, as before on one that does not.
+- `languages` also adds an optional `language` argument to each tool that can need confirmation, and the question follows the conversation's language. The generated labels exist in English and French.
+
+**A manifest can be one toolset of several (`0.31.0`, C#).** One host can serve several manifests, and switch each on or off per caller. When a tool needs an id that only a sibling manifest's tools return, declare `requires: [<server>]`: the sibling's tools then count for `MCP_INPUT_NOT_PRODUCIBLE` and for prompt steps, and this toolset is off whenever the one it requires is off. Previews and `summary.from` still have to live in the same manifest. Tool names are unique across every manifest a host serves. The host side (`EffectsStreams`, `IMcpToolsetSwitch`) is in [`csharp-component-guide.md`](../docs/csharp-component-guide.md) §9.8.
+
+> **Pin before you write these keys.** Measured: `0.30.0` reports each of `languages`, `defaultLanguage`, `requires`, `summary` and a `title` map as `MCP_MANIFEST_SHAPE_INVALID` (ERROR).
+
+**A confirmed write is bound to what the person saw (`0.31.0`, C#).** A write that declares `previewTool` is sent with the version its preview read, so a record changed between the question and the answer fails with `precondition_failed` instead of being overwritten. Declare `previewTool` on every confirming write over an `optimistic` entity.
+
+**Enum values in tool schemas are the wire values (`0.31.0`, C#).** `tools/list` advertises `published`, not the C# name `Published`, and arguments are matched exactly. Before, a client that validates structured content refused the result (`clabonte/generator#3809`). A refusal for a missing scope now names the scope and the roles that grant it.
 
 **`confirmation: server` (`0.27.0`)** keeps a tool for the server's own confirmation question. It implies `requiresConfirmation`, and a preview tool may not declare it. It matters once a host trusts a named OAuth client's own approval prompt as the confirmation (`SpecfuseMcpOptions.TrustedApprovalClients`, empty by default): such a client is refused a `confirmation: server` tool with `confirmation_server_only`. Declare it on every destructive or platform-wide write; `validate` warns `MCP_CLIENT_TRUST_UNMARKED` on one that lacks it. The effects file moves to `schemaVersion: 2` and the runtime reads only version 2, so regenerate the effects files and the runtime together.
 
@@ -263,6 +294,9 @@ tools:
 | `MCP_TENANT_TIMEZONE_MISPLACED`, `MCP_TENANT_TIMEZONE_AMBIGUOUS` (`0.30.0`) | `x-tenant-timezone` on a property that is not a string of the tenant or sub-tenant entity, or on more than one property of one entity |
 | `MCP_TENANT_TIMEZONE_SOURCE_MISSING` (WARNING, `0.30.0`) | A tool returns date-times for a tenant with no zone source |
 | `MCP_TENANT_TIMEZONE_EXAMPLE_NOT_IANA` (WARNING, `0.30.0`) | The marked property's example is not an IANA zone id |
+| `MCP_SUMMARY_PLACEHOLDER_UNKNOWN`, `MCP_SUMMARY_FROM_NOT_A_READ` (`0.31.0`) | A `summary` placeholder that `from`'s output does not have; a `from` that names no read or preview tool of this manifest |
+| `MCP_SUMMARY_MISSING`, `MCP_SUMMARY_LANGUAGE_MISSING`, `MCP_TITLE_LANGUAGE_MISSING` (WARNING, `0.31.0`) | A tool that needs confirmation has no `summary`, or its `summary` or `title` map misses a declared language. Measured: `MCP_SUMMARY_MISSING` is silent on a manifest that declares no `languages` |
+| `MCP_REQUIRES_UNKNOWN_TOOLSET`, `MCP_REQUIRES_CYCLE` (`0.31.0`) | `requires` names a server no manifest of the project declares, or a chain that comes back to itself |
 | `MCP_ADVERTISED_SIZE` (SUGGESTION) | The server's size in tokens, one finding per server. **`generate --fail-on-findings=suggestion` therefore fails every project with a manifest**: use `warning` |
 | `MCP_ADVERTISED_SIZE_EXCEEDED` (WARNING) | The measured size is over `tokenBudget` |
 
@@ -875,6 +909,18 @@ Files outside the wipe target are never touched — hand-written consumer code i
 - The internal consumer-verification workflow forces `cleanGenerated: true` on every group regardless of the file's setting.
 - For languages without a generated-folder convention (Markdown, Dart) `cleanGenerated: true` is meaningful only when `cleanScope` is also set — otherwise the cleaner logs a one-line "skipped" message and emits nothing.
 
+**Every group writes a provenance stamp (generator `0.31.0`).** `specfuse-stamp.<group>.json` lands in the group's wipe target (`gen-src/` for C#, `_generated/` for Python, or each `cleanScope` entry):
+
+```json
+{"generatorVersion":"0.31.0","group":"Domain","specsCommit":"8f1e3a3fce6cc8ec841515be3f59d826f31269a1"}
+```
+
+- **Commit it.** It names the specs commit and the generator version the committed code was built from. It has no date, so a regen with unchanged inputs changes nothing.
+- `specsCommit` is the git `HEAD` of the repository holding the project file, or `null` outside git.
+- `"specsDirty": true` appears when a tracked spec file differed from that commit. Regenerate from a clean checkout before merging.
+- A group whose folder does not exist after generation gets no stamp.
+- **A check that allows only `.cs` files under `gen-src/` fails on it.** The kit's starter contract did (`GEN-005`); the fix for a seeded copy is in [`csharp-component-guide.md`](../docs/csharp-component-guide.md) §9.8.
+
 ### 8.10 `cleanScope`
 
 **Purpose**: Explicit list of relative paths to wipe (under `destination`) when `cleanGenerated` is true. Overrides the language's generated-folder convention.
@@ -1159,7 +1205,7 @@ A typed HTTP client for calling a Specfuse service from another C# service. Opt-
 | `apiClient` | A C# client group of its own, bound by `pillar` or by `domains` | `I{Aggregate}Client` and `{Aggregate}Client` per aggregate; `ApiException` with one subclass per spec `Error` status, `ApiError`, `ApiResult<T>` (body and `ETag`), `ConditionalResult<T>`, `RequestOptions`, `ClientJsonOptions.Default`; `ClientRegistration.g.cs` with `Add{Label}Clients(IServiceCollection, Uri, Action<IHttpClientBuilder>?)`. `{Label}` is the group's `pillar` in PascalCase, else the project name. | Register with `dto` and `updateDto`, which now accept a C# group and emit the client's own wire records and `Optional<T>`. The project must reference `Microsoft.AspNetCore.App` (`<FrameworkReference Include="Microsoft.AspNetCore.App" />`) or `Microsoft.Extensions.Http`, or it does not compile. |
 | `apiClientFake` | A pillar-bound Test-style group, one per client group | `Fake{Aggregate}Client : I{Aggregate}Client` with a settable `{Member}Handler` per member, recorded calls, and `AddFake{Label}Clients`. A member with no handler fails with `FakeClientNotConfiguredException`. | Call `AddFake{Label}Clients` **after** `Add{Label}Clients`, or the real client wins. A fake group whose pillar has no client group fails `generate` with a `ConfigurationException`. |
 
-What the client leaves out, it logs: one `WARN` per skipped operation, `Client skips operation <id> by rule <rule>`, where the rule is `csharp-client-streamed`, `csharp-client-no-aggregate`, `csharp-client-unsupported-style`, `csharp-client-binary-response` or `csharp-client-unsupported-shape`. Each client group carries its own copy of the support types, because a group writes only under its own `basePackage`: a file importing two client groups' namespaces gets `CS0104` and has to alias them. A hand-written implementation of `I{Aggregate}Client` gains abstract members whenever a regen reaches more operations.
+What the client leaves out, it logs: one `WARN` per skipped operation, `Client skips operation <id> by rule <rule>`, where the rule is `csharp-client-webhook-receiver` (`x-operation.webhook: true`, generator `0.31.0`), `csharp-client-streamed`, `csharp-client-no-aggregate`, `csharp-client-unsupported-style`, `csharp-client-binary-response` or `csharp-client-unsupported-shape`. Each client group carries its own copy of the support types, because a group writes only under its own `basePackage`: a file importing two client groups' namespaces gets `CS0104` and has to alias them. A hand-written implementation of `I{Aggregate}Client` gains abstract members whenever a regen reaches more operations.
 
 `hostedTopicConsumer`'s host must register a `ServiceBusClient`, set `AzureServiceBus:TopicName`, and reference `Microsoft.Extensions.Hosting` and `Microsoft.Extensions.Diagnostics.HealthChecks`. The C# host wiring is in `docs/csharp-component-guide.md`.
 
@@ -1540,11 +1586,12 @@ All four fail `Project.Load`, like the codes under "Where it is checked" below, 
 
 ### `mode`
 
-**It changes three things, and nothing on the wire** — four from generator `0.15.0`. No DTO, database column or event contract moves.
+**It changes three things, and nothing on the wire** — four from generator `0.15.0`, five from `0.31.0`. No DTO, database column or event contract moves.
 
-- **Severity.** The role/scope coherence rules (`Vendor_Extensions.md` §3.1) and `OPERATION_SCOPE_UNBOUND` are WARNING under `roles` and **ERROR** under `scopes`. `ROLE_DEAD_GRANT`, `SCOPE_UNHELD` and `OPERATION_SCOPE_SHAPE_INVALID` stay WARNING in both. Measured on a mapping-form copy of `hello-orders`: four coherence WARNINGs under the default became four ERRORs, and `validate` went from `PASSED` to `FAILED`, with only `"authorization": {"mode": "scopes"}` added.
+- **Severity.** The role/scope coherence rules (`Vendor_Extensions.md` §3.1) and `OPERATION_SCOPE_UNBOUND` are WARNING under `roles` and **ERROR** under `scopes`. `ROLE_DEAD_GRANT`, `SCOPE_UNHELD` and `OPERATION_SCOPE_SHAPE_INVALID` stay WARNING in both. `UNMASK_ROLE_LACKS_SCOPE_GRANT` (generator `0.31.0`) is WARNING under `roles` and under `shadow`, ERROR under `scopes` alone. Measured on a mapping-form copy of `hello-orders`: four coherence WARNINGs under the default became four ERRORs, and `validate` went from `PASSED` to `FAILED`, with only `"authorization": {"mode": "scopes"}` added.
 - **The controller gate.** A generated C# controller action carries `[ScopesRequired("<scope>", …)]` from its `x-scopes` instead of `[RoleRequired(AuthorizedRole.X, …)]` from its `x-roles`. Measured on the same copy.
 - **Which key a secured operation must declare** (from generator `0.15.0`). Under `scopes` without `shadow` it is `x-scopes`: `OPERATION_MISSING_SCOPES` (ERROR) fires on a non-`x-public` operation that declares none, including one that declares only `x-roles`, and `OPERATION_MISSING_ROLES` does not fire. Under `roles`, and under `scopes` with `shadow` (where the role decision still governs), `x-roles` stays required. Measured on a copy of `hello-orders` with one operation stripped of `x-roles` and another of `x-scopes`: `0.14.0` reports `OPERATION_MISSING_ROLES` on the first; a build of generator main reports `OPERATION_MISSING_SCOPES` on the second instead, and `OPERATION_MISSING_ROLES` again once `shadow: true` is added. Through `0.14.0` a scopes-mode spec had to keep an `x-roles` list on every operation.
+- **Revealing a masked field** (from generator `0.31.0`). Under `scopes`, a request whose `?unmask=` names a field needs the entity's implicit `<domain>.<Entity>.unmask` scope, or it is `403` (`Vendor_Extensions.md` §1.5). `all` does not cover it, so a project already on `scopes` must grant it before the regen or its roles stop revealing.
 - **Test derivation.** An operation declaring only `x-scopes` gets its roles derived — the roles whose grants cover every declared scope — for `AuthorizationMatrixTest`, the functional-test theories and recipe-fixture role selection, which used to read `x-roles` only.
 
 **Switch only on a coherent registry.** `scopes` admits whichever roles' grants cover an operation's scopes, whatever its `x-roles` lists, so every `OPERATION_ROLE_UNLISTED` WARNING under `roles` is a role that `scopes` lets in. Read the `authorizationMatrix` artifact (§11.5) first, or run `shadow` in production before switching. From generator `0.15.0` the switch also checks every Arazzo actor against its role's grants (`ARAZZO_ACTOR_LACKS_SCOPE`, `Arazzo_Handbook.md` §4.6), and a sequence-form `info.x-roles` grants nothing: unmodified `hello-orders` passes `validate` under `scopes` on `0.14.0` and fails it with three of those ERRORs on a build of generator main. Move the registry to the mapping form first.
@@ -1556,6 +1603,8 @@ All four fail `Project.Load`, like the codes under "Where it is checked" below, 
 ### `shadow`
 
 For moving from roles to scopes without betting a release on it. Each action carries both `[RoleRequired]` and `[ScopesRequired(…, OperationId = "…")]`. **The role decision always governs the request.** The generated `ScopeAuthorizationFilter` evaluates the scope requirement alongside it, and when the two disagree it logs a structured event and increments the counter `authorization.divergence{operationId, decidedBy}` on the meter `Specfuse.Authorization`. A scope evaluation that throws is logged and never rethrown, so a defect on the scope side cannot fail a live request. Measured: both attributes and the counter are emitted.
+
+**Unmask requests have their own counter (generator `0.31.0`).** A read whose `unmask` scope and unmask rule disagree adds one to `authorization.unmask_divergence`, and logs `Unmask divergence for operation …`, so missing `unmask` grants do not disturb `authorization.divergence`. Both must read zero before you drop `shadow`.
 
 ### `generateUserHelper` (top-level key, generator `0.20.0`)
 
@@ -1633,7 +1682,7 @@ The `WORKER_PLACEMENT_*` codes (ERROR, §9) catch a name that matches no worker,
 
 - **The flat array is one pool, named `default`.** A worker that reaches `genericHost` through `"default": "genericHost"` belongs to pool `default` too. `azureFunctions` keeps the array form only.
 - **A pool name is a DNS-1123 label of at most 20 characters**, so it fits a chart-prefixed Deployment name. Otherwise `validate` reports `WORKER_PLACEMENT_POOL_NAME_INVALID`. An empty pool is `WORKER_PLACEMENT_POOL_EMPTY`, and a worker listed in two pools is `WORKER_PLACEMENT_CONFLICT`.
-- **`workers.json` gains a `pool` per entry and a top-level `pools` array**, mirrored by `WorkerManifest.Pools`. Each pool entry carries `name`, `k8sName`, `workers`, `subscriptions`, `shutdownTimeoutSeconds`, `terminationGracePeriodSeconds` (`shutdownTimeoutSeconds` + 30), `concurrencyTotal` and `criticality`: the fields a Helm chart needs for one Deployment per pool. `k8sName` is the pool name as-is. Any release or app prefix is the chart's to add. The new fields are additive, and `schemaVersion` stays `1`.
+- **`workers.json` gains a `pool` per entry and a top-level `pools` array**, mirrored by `WorkerManifest.Pools`. Each pool entry carries `name`, `k8sName`, `workers`, `subscriptions`, `shutdownTimeoutSeconds`, `terminationGracePeriodSeconds` (`shutdownTimeoutSeconds` + 30), `concurrencyTotal` and `criticality`: the fields a Helm chart needs for one Deployment per pool. `k8sName` is the pool name as-is. Any release or app prefix is the chart's to add. The new fields are additive, and `schemaVersion` stays `1`. From generator `0.31.0` `shutdownTimeoutSeconds` is the pool's longest `x-worker.timeout` plus 10 s, 120 s shorter than before, and the grace period follows. A chart that reads `pools[]` needs no change; refresh a copied `workers.json` (`clabonte/generator#3754`).
 - **One image serves every pool; `Workers:Pool` picks which one a process runs.** Unset, it serves every pool. An unknown name fails at startup. The setting is read by `builder.AddGeneratedWorkers()` on the host builder. A project that declares a pool other than `default` has only that form, so a leftover `builder.Services.AddGeneratedWorkers()` stops compiling. A flat-array project keeps the `IServiceCollection` form.
 - **`provision` still covers every worker**, whatever its pool. Run it once, not once per pool.
 
@@ -1675,6 +1724,7 @@ The `WORKER_PLACEMENT_*` codes (ERROR, §9) catch a name that matches no worker,
 
 - **Every job runs under a lock, on either host.** From `0.24.0` each tick takes a SQL Server job lock and a `ScheduledJobRun` watermark: a held lock is a skipped tick, and a job that started less than half its minimum period ago counts as the same tick. So `ScheduledJobRun` needs a migration even if you place nothing here ([`csharp-component-guide.md` §9.2](../docs/csharp-component-guide.md)).
 - **Do not put placement on the job.** `host`, `placement` or `pool` on `x-scheduled-job` fails the parse with `ASYNC_FORBIDDEN_SCHEDULED_JOB_PLACEMENT`.
+- **A stalled in-process schedule restarts its pod (generator `0.31.0`).** A pool holding a `schedules.inProcess` job gets a `schedule-liveness` check: it fails when a tick runs past the job's `x-worker.timeout`, a wait does not wake, or the loop exits, plus a grace period (`Workers:ScheduleOverdueGrace`, default 5 minutes). So give each in-process job a realistic `x-worker.timeout`.
 - **`workers.json` gains a `schedules[]` array**, also in `WorkerManifest.g.cs`, listing every scheduled job on whichever host with its timer fields. A project that places nothing gets it too, so a copy of `workers.json` kept beside a chart must be refreshed.
 
 ---

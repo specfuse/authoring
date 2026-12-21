@@ -8,7 +8,7 @@ C# backend for **{{ProjectName}}**. Most of the code is generated from the API s
 |---|---|---|
 | `{{Prefix}}.Domain` | entities, value objects, enums, domain services, exceptions, events and snapshots | `partial` classes that extend the generated types |
 | `{{Prefix}}.Infrastructure` | EF Core `DbContext`, entity configurations, repositories, event runtime | your own infrastructure (external services, custom queries) |
-| `{{Prefix}}.Api` | controllers, API models, mappers, authorization | `Program.cs`, `Utils/UserHelper.cs`, `Filters/ExceptionFilter.cs`, middleware |
+| `{{Prefix}}.Api` | controllers, API models, mappers, authorization | `Program.cs`, `Utils/UserHelper.cs`, `IExceptionResponseMapper` implementations, middleware |
 
 `Directory.Build.props` compiles both roots of every project. `gen-src/` is rewritten by every regen: **never edit it**. Extend generated types with `partial` classes or by deriving from the generated `*Base` classes, in `src/`.
 

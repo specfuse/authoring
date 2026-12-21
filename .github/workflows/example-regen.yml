@@ -894,6 +894,7 @@ jobs:
             "specfuse-auth-scopes-shape|camelDomain|a camelCase domain segment was accepted"
             "specfuse-auth-scopes-shape|lowerEntity|a lowercase entity segment was accepted"
             "specfuse-auth-scopes-shape|operationDomain|a domain named for an operation was accepted"
+            "specfuse-auth-scopes-shape|names 'unmask', which an operation cannot require|an unmask scope on an operation was accepted, or lost its own message"
             "specfuse-auth-scopes-registry|unknownDomain|a domain outside info.x-domains was accepted"
             "specfuse-auth-scopes-registry|unknownEntity|a scope naming a non-entity was accepted"
             "specfuse-auth-scopes-registry|wrongDomain|an entity/domain mismatch was accepted"
@@ -923,7 +924,7 @@ jobs:
           # report — the registry rule must not also call it unregistered, or
           # fixing the casing silently removes a second finding the author was
           # never given a way to understand.
-          for once in camelDomain operationDomain lowerEntity; do
+          for once in camelDomain operationDomain lowerEntity unmaskScope; do
             n=$(grep -c "specfuse-auth-scopes.*${once}" "$REPORT")
             if [[ "$n" -ne 1 ]]; then
               echo "::error::'${once}' produced ${n} scope findings; expected exactly 1." >&2
