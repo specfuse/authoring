@@ -1,6 +1,6 @@
 ---
 name: prepare-handoff
-description: "Produce a feature handoff manifest under api/docs/handoffs/ per the orchestrator's consumer contract -- runs the full validation suite, regenerates scenario docs and bundles, builds operation/async/entity/scenario inventories and the prompt index, then delegates manifest composition to the handoff-composer subagent. Use when packaging a completed spec feature for downstream implementation. Produces one artifact in this repository and writes nothing outside it: the orchestration repo creates its registry entry and mints the INIT- on receipt."
+description: "Produce a feature handoff manifest in the handoff directory (api/docs/handoffs/ by default) per the orchestrator's consumer contract -- runs the full validation suite, regenerates scenario docs and bundles, builds operation/async/entity/scenario inventories and the prompt index, then delegates manifest composition to the handoff-composer subagent. Use when packaging a completed spec feature for downstream implementation. Produces one artifact in this repository and writes nothing outside it: the orchestration repo creates its registry entry and mints the INIT- on receipt."
 ---
 
 <!--
@@ -8,17 +8,22 @@ Copyright 2026 Specfuse Contributors
 Licensed under the Apache License, Version 2.0. See LICENSE.
 -->
 
-Produce a feature handoff manifest at `api/docs/handoffs/<correlation-id>.md` per the consumer contract in the project's orchestration repo (`<orchestrator>/project/specs-handoff-contract.md` — see *Resolving the orchestration repo*). Composes existing primitives (validation, scenario doc regen, bundling, scenario impact, prompt-corpus parser) and delegates manifest composition to the `handoff-composer` sub-agent.
+Produce a feature handoff manifest at `<handoff-dir>/<correlation-id>.md` (`api/docs/handoffs/` by default — see *Project parameters*) per the consumer contract in the project's orchestration repo (`<orchestrator>/project/specs-handoff-contract.md` — see *Resolving the orchestration repo*). Composes existing primitives (validation, scenario doc regen, bundling, scenario impact, prompt-corpus parser) and delegates manifest composition to the `handoff-composer` sub-agent.
 
 *Enforces: (general — no single handbook)*
 
 **Before doing anything**, read and internalize:
 
-1. `<orchestrator>/project/specs-handoff-contract.md` — authoritative section list, formats, freshness rules. **Authored per project** by the orchestration repo's onboarding agent; Specfuse ships `project/` with a README and nothing else. If it is absent, say so — that is a different failure from a wrong path, and it has a different remedy.
-2. `<orchestrator>/project/coordination-conventions.md` — §2 operation classification, §7 async classification, §10 direction-of-reference rule. **Authored per project**, as above.
+1. `<orchestrator>/project/specs-handoff-contract.md` — authoritative section list and headings, formats, freshness rule, hard constraints HC-1 to HC-8, and the **Project parameters** table (see *Project parameters* below).
+2. `<orchestrator>/project/coordination-conventions.md` — §2 Operation classification, §4 Spec-level blockers (`spec_level_blocker`), §7 Async classification, §10 Direction of reference. The kit cites these by number, so the file must keep the template's numbering.
 3. `.specfuse/methodology/rules/correlation-ids.md` — the ID format. Provisioned by `specfuse init`; resolves from this repo. **Read for the format only — this skill does not mint.**
-6. The input/output contract of the `handoff-composer` subagent (provided by the specfuse-authoring plugin) — you will delegate manifest composition to it.
-7. `api/docs/implementation-prompts/README.md` — front-matter convention for prompt files.
+4. The input/output contract of the `handoff-composer` subagent (provided by the specfuse-authoring plugin) — you will delegate manifest composition to it.
+5. `<prompts-dir>/README.md` (`api/docs/implementation-prompts/README.md` by default) — front-matter convention for prompt files.
+
+Both contracts belong to the orchestration repo and are edited there. `specfuse pm init` (`specfuse-orchestrator` ≥ 0.13.0) seeds them into `project/` from the orchestrator's templates, `specfuse pm upgrade` creates either one when it is missing (and never overwrites one), and the onboarding agent (`/onboard`) fills in their `TODO(project):` markers with the operator.
+
+- **A contract is missing → STOP.** Say which file is absent at which resolved path. The remedy is to run `specfuse pm upgrade <orchestrator>` (`specfuse-orchestrator` ≥ 0.13.0) and then `/onboard` there to fill the markers — not to fix a path, and not to author the file from this repo.
+- **A contract still carries `TODO(project):` markers → warn, and continue.** List each marker's section and line so the human sees which project decisions are still open, and say that `/onboard` in the orchestration repo fills them. The section list, headings and hard constraints do not depend on the markers, so the manifest can still be produced; a marker in a *Project parameters* row means that row's kit default is used.
 
 ## Input
 
@@ -27,7 +32,7 @@ Accept ONE positional argument and optional flags:
 | Argument / flag | Required | Behavior |
 |---|---|---|
 | `<correlation-id>` | no | The **loop feature's own id** (`FEAT-\d{4}-\d{4}`), the feature that authored these specs. When omitted, resolved from the active feature — see §1. Never minted here. |
-| `--scope <paths>` | no | Comma-separated list of paths under `api/specs/v1/` to override scope derivation. |
+| `--scope <paths>` | no | Comma-separated list of paths under `<spec-root>` to override scope derivation. |
 | `--since <ref>` | no | Override the diff base for scope derivation; default `origin/main`. |
 | `--orchestrator <path>` | no | Path to the orchestration repo, overriding `repos.orchestrator` in `.specfuse/authoring/config.yml`. Reads only — this skill writes nothing outside this repository. |
 | `--dry-run` | no | Produce the manifest content but do not write or commit. Useful for review before live use. |
@@ -43,7 +48,23 @@ Everything this skill **reads** outside this repository resolves from one value,
 
 **The default is a convention, not a layout requirement.** Earlier revisions hardcoded `../orchestrator/` at every call site and told a consumer whose repo was named otherwise to rename their repositories to match — which is the dependency inversion authoring #26 exists to remove, in its structural form.
 
-**Report the two failures separately.** A path that does not resolve names the key and the flag, never a repository rename. A path that resolves whose contract file is missing says *that* instead: those two files are authored per project and Specfuse ships neither, so the remedy is to run onboarding or author them, not to fix a path.
+**Report the two failures separately.** A path that does not resolve names the key and the flag, never a repository rename. A path that resolves whose contract file is missing says *that* instead: the orchestrator seeds both files (`specfuse pm init`, or `specfuse pm upgrade` for a repo that predates them, `specfuse-orchestrator` ≥ 0.13.0), so the remedy is `specfuse pm upgrade <orchestrator>` followed by `/onboard` there, not a path fix.
+
+## Project parameters
+
+The contract's **Project parameters** table records the paths this project uses. Read them from there; a row that is absent, or whose *Value* cell opens with a `TODO(project):` marker, falls back to the kit default below — a path quoted after the marker is an example, not a value. Otherwise take the backticked path(s) that come before any marker: `` `api/specs/v1/` (kit default). TODO(project): confirm or replace. `` resolves to `api/specs/v1/`, and the *Bundled specs* row gives both bundle paths.
+
+| Placeholder | Contract row | Kit default |
+|---|---|---|
+| `<spec-root>` | Spec root | `api/specs/v1/` |
+| `<handoff-dir>` | Handoff directory | `api/docs/handoffs/` |
+| `<scenario-docs>` | Rendered scenario docs | `api/docs/flows/<domain>/scenarios/` |
+| `<openapi-bundle>`, `<asyncapi-bundle>` | Bundled specs | `output/openapi-bundled.yaml`, `output/asyncapi-bundled.yaml` |
+| `<prompts-dir>` | Implementation prompts | `api/docs/implementation-prompts/` |
+| `<project-config>` | Generator project config | the `<name>-project.json` at this repo's root (where `specfuse authoring init` puts it and `scripts/specfuse/project-file.sh` finds it), else the older sibling default `../<project>-project.json`; say which was assumed |
+| `<ai-policy>` | AI access policy | `.specfuse/authoring/handbooks/AI_Access_Policy_Framework.md` |
+
+The rest of this skill uses the placeholders, written without the directory's trailing slash. Print the resolved values once, marking each default that was used, so a mismatch with the project's real layout is visible before Step 2. The parameters change where this skill reads and writes inside this repository; they never send a write outside it.
 
 ## The seam: this skill produces, the orchestrator receives
 
@@ -73,7 +94,7 @@ The id identifies the **loop feature that authored these specs**. This skill res
 
 > No feature ID supplied and no active feature in `.specfuse/features/`. Pass the ID of the feature whose specs this manifest describes. This skill does not mint IDs — the orchestration repo does, on receipt.
 
-**Do not check the orchestration repo for the ID, and do not glob it for the next ordinal.** Both were how this skill used to work, and both are what #79 removed. An existing manifest for the same id in `api/docs/handoffs/` is what makes this a re-run, and that is a local check.
+**Do not check the orchestration repo for the ID, and do not glob it for the next ordinal.** Both were how this skill used to work, and both are what #79 removed. An existing manifest for the same id in `<handoff-dir>` is what makes this a re-run, and that is a local check.
 
 ### Step 2: Scope derivation gate
 
@@ -81,12 +102,12 @@ If `--scope` is supplied, use it verbatim.
 
 Otherwise:
 - Run `git diff <since>...HEAD --name-only` (default `<since>` = `origin/main`).
-- Filter to paths matching `api/specs/v1/**`.
-- Plus any uncommitted-but-staged files under `api/specs/v1/**` (from `git diff --cached --name-only`).
+- Filter to paths matching `<spec-root>/**`.
+- Plus any uncommitted-but-staged files under `<spec-root>/**` (from `git diff --cached --name-only`).
 
 Print the derived list to the user. Ask:
 
-> Scope ({N} paths under api/specs/v1/):
+> Scope ({N} paths under <spec-root>):
 >
 >   {path1}
 >   {path2}
@@ -120,7 +141,7 @@ Aggregate result → `validationResults.layer1 = PASS|FAIL`. On FAIL, print fail
 
 For each `.arazzo.yaml` in `scopePaths`:
 
-- Compare its mtime (or last-commit time via `git log -1 --format=%ct`) against the corresponding `api/docs/flows/<domain>/scenarios/<file>.md`.
+- Compare its mtime (or last-commit time via `git log -1 --format=%ct`) against the corresponding `<scenario-docs>/<file>.md` (for the scenario's domain).
 - If the rendered doc is missing or older, run `/generate` (Markdown group only) to refresh.
 
 Set `validationResults.tierARegen = PASS` after all scenario docs are current. On regen failure, STOP with the underlying error.
@@ -131,8 +152,8 @@ Set `validationResults.tierARegen = PASS` after all scenario docs are current. O
 
 Run unconditionally:
 
-- `./scripts/specfuse/bundle-spec.sh api/specs/v1/openapi.yaml output/openapi-bundled.yaml`
-- `./scripts/specfuse/bundle-async-spec.sh api/specs/v1/asyncapi.yaml output/asyncapi-bundled.yaml`
+- `./scripts/specfuse/bundle-spec.sh <spec-root>/openapi.yaml <openapi-bundle>`
+- `./scripts/specfuse/bundle-async-spec.sh <spec-root>/asyncapi.yaml <asyncapi-bundle>`
 
 Set `validationResults.bundleRegen = PASS` and capture `sourceCommitForBundle` from `git rev-parse --short HEAD` AFTER staging the regenerated bundles (Step 12 captures the final commit reference).
 
@@ -164,28 +185,29 @@ On `y`, continue. On `n`, stop — user resolves issues first.
 
 For each path in `scopePaths`, read the spec file and pre-classify:
 
-**Operations** (`api/specs/v1/domains/*/operations/*.yaml`):
+**Operations** (`<spec-root>/domains/*/operations/*.yaml`):
 - Operation files are HTTP-method-keyed at the root (`get:` / `post:` / `put:` / `patch:` / `delete:`). Identify the HTTP method, then descend into that object to read `operationId` and `x-operation`.
 - Extract `operationId`, `x-operation.category` (NOT `x-operation.type` — the field name is `category`).
 - Apply `coordination-conventions.md` §2: absent `x-operation` or `category == aggregate` → `auto-generated`; everything else → `hand-crafted`.
 - If `category == resource` is encountered, classify as `hand-crafted` per the mechanical rule but flag for the user — `resource` is being phased out (per the §2 guidance) and the spec should be reviewed.
 
-**Async** (`api/specs/v1/domains/*/async-operations/*.yaml`, `messages/*.yaml`):
+**Async** (`<spec-root>/domains/*/async-operations/*.yaml`, `messages/*.yaml`):
 - Extract verb prefix from filename (`on-`, `run-`, `emit-`).
 - Detect `x-worker` presence and `x-ai.enabled`.
-- Apply `coordination-conventions.md` §7: `on-`/`run-` with `x-worker` → `worker`/`scheduled-job`; `emit-` → `emission-only`.
+- Apply `coordination-conventions.md` §7: `on-` with `x-worker` → `worker`; `run-` with `x-worker` → `scheduled-job`; `emit-` → `emission-only`, with or without `x-worker`.
+- If an `on-` or `run-` file has no `x-worker`, classify it by its prefix (`worker` / `scheduled-job`) per the mechanical rule but flag it for the user — §7 asks for spec review, the way §2 flags `resource`. Pass the flag to the composer (`needsReview`), which footnotes the row.
 
 **Entities** (any model file with `x-entity` whose `aiAccess` differs from prior version, OR newly-added entity files):
 - Capture `name`, `aggregate` (from `x-entity.belongsTo` chain), `newTier`, `priorTier` (read from prior commit if changed).
 
-**Scenarios** (`api/specs/v1/domains/*/scenarios/*.arazzo.yaml`):
+**Scenarios** (`<spec-root>/domains/*/scenarios/*.arazzo.yaml`):
 - Capture `specPath`, `renderedDocPath` (computed from domain), `tags`.
 - Status: `new` if file is newly added in scope, `changed` if modified, `referenced-only` if it's referenced from another in-scope file but itself unchanged.
 
 **Cross-domain deps** (one-hop walk, narrow scope per Friction #3 finding):
 - Restrict the walk to **direct `$ref`s from operation files (`operations/*.yaml`) and async-operation files (`async-operations/*.yaml`) in `scopePaths`**. Do NOT follow refs into messages, channels, or async-common/common shared traits — those pull in trait-inherited cross-domain references that are infrastructure, not feature consumption.
-- One hop only: read each in-scope operation/async-operation file, collect every `$ref` whose resolved path is under `api/specs/v1/domains/<other-domain>/`. Group by domain. Do not recurse into the referenced files.
-- Exclude refs whose resolved path is under `api/specs/v1/common/` or `api/specs/v1/async-common/` — those are shared infrastructure.
+- One hop only: read each in-scope operation/async-operation file, collect every `$ref` whose resolved path is under `<spec-root>/domains/<other-domain>/`. Group by domain. Do not recurse into the referenced files.
+- Exclude refs whose resolved path is under `<spec-root>/common/` or `<spec-root>/async-common/` — those are shared infrastructure.
 - For each external-domain target, evaluate the HC-7 predicate (per artifact type per the contract §6 table) and set `live: true|false`. If a single artifact reports both flags inconsistently → STOP and file `spec_level_blocker` per `coordination-conventions.md` §4.
 
 The narrow walk is intentional: contract §6 means "operations / events / entities the feature *consumes*", not "anything transitively reachable through trait inheritance." Surfacing many domains because of correlation-header trait refs creates noise that obscures the real deps.
@@ -200,11 +222,13 @@ Filter the index to the subset of keys present in `scopePaths`. This becomes `pr
 
 If stderr produced any warnings, surface them to the user as informational — do not block.
 
+The script reads the kit's default prompts directory. When `<prompts-dir>` resolved to another path, say so: an empty index then means the script looked in the wrong place, not that no prompt targets the scope.
+
 ---
 
 ### Step 9: Read Tier-B hints
 
-Read the project config file (typically `../<project>-project.json`) live, per contract §9 advisory rule. Extract group names whose `destination` paths overlap consumer-repo paths the feature touches. Heuristic mapping — when uncertain, include the group; the PM agent re-derives anyway.
+Read `<project-config>` live — the contract's *Generator project config* row, else the default under *Project parameters* — per the contract's §9 advisory rule. Extract group names whose `destination` paths overlap consumer-repo paths the feature touches. Heuristic mapping — when uncertain, include the group; the PM agent re-derives anyway.
 
 If the file is unreachable, `tierBHint = []` and emit a warning.
 
@@ -212,8 +236,8 @@ If the file is unreachable, `tierBHint = []` and emit a warning.
 
 ### Step 10: Existing-manifest / draft-notes detection
 
-- If `api/docs/handoffs/<correlation-id>.md` exists: this is a re-run. Read the file, extract §11 verbatim into `existingManifest`. The composer will preserve §11 (HC-8).
-- Else if `api/docs/handoffs/<correlation-id>.notes-draft.md` exists: this is first creation with notes. Read the body, set `draftNotesPath`. The composer slurps it once.
+- If `<handoff-dir>/<correlation-id>.md` exists: this is a re-run. Read the file, extract §11 verbatim into `existingManifest`. The composer will preserve §11 (HC-8).
+- Else if `<handoff-dir>/<correlation-id>.notes-draft.md` exists: this is first creation with notes. Read the body, set `draftNotesPath`. The composer slurps it once.
 - Else: neither exists. §11 will be `_None._`.
 
 Never both. If both files exist, STOP — the calling user is in an inconsistent state. Ask them to either delete the draft (if §11 should preserve from existing manifest) or delete the existing manifest (if they want to recreate from scratch).
@@ -222,7 +246,7 @@ Never both. If both files exist, STOP — the calling user is in an inconsistent
 
 ### Step 11: Compose manifest
 
-Spawn the `handoff-composer` subagent (provided by the specfuse-authoring plugin) with the full structured brief assembled from Steps 1–10. The subagent applies its input/output contract and HC-1 through HC-8, and returns the manifest as Markdown.
+Spawn the `handoff-composer` subagent (provided by the specfuse-authoring plugin) with the full structured brief assembled from Steps 1–10, plus `<orchestrator>` and the resolved *Project parameters*. The subagent applies its input/output contract and HC-1 through HC-8, and returns the manifest as Markdown.
 
 If the agent reports any HC violation, surface verbatim and STOP.
 
@@ -234,9 +258,9 @@ If `--dry-run`, print the manifest to stdout and stop here.
 
 The manifest, and the idea's dossier and index row, in this repository. Nothing is written outside it.
 
-1. Write `api/docs/handoffs/<correlation-id>.md` with the composed Markdown.
-2. If a draft was slurped in Step 10, delete `api/docs/handoffs/<correlation-id>.notes-draft.md` — the manifest is now the source of truth for §11.
-3. **Record `specified` on the idea.** Find the dossier under `docs/product/backlog/` whose `graduated_to` is `<correlation-id>`. Set `state: specified`, `handoff: api/docs/handoffs/<correlation-id>.md` and `state_changed` to the current UTC time, quoted (`date -u +%Y-%m-%dT%H:%M:%SZ`), and mirror the state to its row in `docs/product/INITIATIVE_BACKLOG.md`. Do the same for every follower whose `bundled_into` names that dossier, so the bundle stays in step. Add a dated `Decision log` line: `- YYYY-MM-DD — specified: handoff manifest published (<correlation-id>)`.
+1. Write `<handoff-dir>/<correlation-id>.md` with the composed Markdown.
+2. If a draft was slurped in Step 10, delete `<handoff-dir>/<correlation-id>.notes-draft.md` — the manifest is now the source of truth for §11.
+3. **Record `specified` on the idea.** Find the dossier under `docs/product/backlog/` whose `graduated_to` is `<correlation-id>`. Set `state: specified`, `handoff: <handoff-dir>/<correlation-id>.md` and `state_changed` to the current UTC time, quoted (`date -u +%Y-%m-%dT%H:%M:%SZ`), and mirror the state to its row in `docs/product/INITIATIVE_BACKLOG.md`. Do the same for every follower whose `bundled_into` names that dossier, so the bundle stays in step. Add a dated `Decision log` line: `- YYYY-MM-DD — specified: handoff manifest published (<correlation-id>)`.
    - **No dossier names this feature** (specs authored without an idea): skip, and say so in the summary.
    - **The dossier is already `specified`** (a re-run that republishes the manifest): leave `state` and `state_changed` as they are; update `handoff` only if the path changed.
    - **Under `--dry-run`**, write nothing here either; the summary names the dossier that would change.
@@ -248,14 +272,14 @@ The manifest, and the idea's dossier and index row, in this repository. Nothing 
 Print a section-count summary and a copy-paste commit/push line. **One repository** — the manifest is the whole deliverable:
 
 ```
-Manifest written: api/docs/handoffs/<correlation-id>.md
-Bundles:          output/openapi-bundled.yaml, output/asyncapi-bundled.yaml
+Manifest written: <handoff-dir>/<correlation-id>.md
+Bundles:          <openapi-bundle>, <asyncapi-bundle>
 Idea:             IDEA-NNN → specified (or "no dossier names <correlation-id>")
 
 Summary:
   §2 Scenarios:      {N} ({n_new} new, {n_changed} changed, {n_ref} referenced-only)
-  §3 Operations:     {N} ({n_auto} auto-generated, {n_hand} hand-crafted)
-  §4 Async surface:  {N} ({n_w} workers, {n_sj} scheduled-jobs, {n_em} emission-only)
+  §3 Operations:     {N} ({n_auto} auto-generated, {n_hand} hand-crafted; {n_flag} flagged for review)
+  §4 Async surface:  {N} ({n_w} workers, {n_sj} scheduled-jobs, {n_em} emission-only; {n_flag} flagged for review)
   §5 Entities:       {N} (or "no changes")
   §6 Cross-domain:   {domains}
   §7 Open issues:    {N} (or "none")
@@ -266,9 +290,9 @@ Summary:
 
 To commit and push (this repository only):
 
-  git add api/docs/handoffs/<correlation-id>.md \
-          output/openapi-bundled.yaml \
-          output/asyncapi-bundled.yaml \
+  git add <handoff-dir>/<correlation-id>.md \
+          <openapi-bundle> \
+          <asyncapi-bundle> \
           docs/product/backlog/IDEA-NNN-<slug>.md \
           docs/product/INITIATIVE_BACKLOG.md
   # also add any of your already-staged spec changes if needed
@@ -284,30 +308,36 @@ The command does NOT run `git add`, `git commit`, or `git push` itself — the c
 **Then tell the human what happens next**, because the manifest is only half a handoff:
 
 > Manifest published. To register the initiative, run `receive-handoff` in the
-> orchestration repo — it creates the registry entry and mints the `INIT-` from
-> this manifest. Nothing is registered until it does.
+> orchestration repo (`specfuse-orchestrator` ≥ 0.13.0) — it mints the `INIT-`,
+> creates the registry entry with this manifest as `specs_source` and
+> <correlation-id> as `specs_authored_by`, and starts the event log. Nothing is
+> registered until it does.
 
 
 ## Failure modes
 
 Faithful reporting per `scenario-validator.md` discipline. Never suppress, downgrade, or reinterpret:
 
+- Orchestration repo does not resolve → STOP before Step 1 (name the key and the flag).
+- A contract file is missing → STOP before Step 1 (`specfuse pm upgrade <orchestrator>`, then `/onboard`).
+- A contract still carries `TODO(project):` markers → warn before Step 1, and continue.
+- No feature ID supplied and none active → STOP at Step 1.
 - Validation FAIL → STOP at Step 3.
-- HC violation in composer → STOP at Step 11.
 - Cross-domain spec inconsistency (HC-7) → STOP at Step 7 + file `spec_level_blocker`.
-- Registry-schema validation failure → STOP at Step 12.
-- Orchestrator repo unreachable → STOP at Step 1.
 - Both existing manifest and draft present → STOP at Step 10.
+- HC violation in composer → STOP at Step 11.
 
 ## Checklist
 
-- [ ] Correlation ID resolved (supplied or autonomously minted)
+- [ ] Both contracts read from `<orchestrator>/project/`; any `TODO(project):` markers reported
+- [ ] Project parameters resolved and printed (defaults marked)
+- [ ] Feature ID resolved (supplied, or the active feature) — never minted
 - [ ] Scope confirmed by user (gate)
 - [ ] All 7 validation scripts PASS (gate)
 - [ ] Scenario docs regenerated as needed
 - [ ] Bundles regenerated unconditionally
 - [ ] Open-issue gate cleared
-- [ ] Inventories built with HC-7 predicate evaluated
+- [ ] Inventories built with HC-7 predicate evaluated; `resource` operations and `on-`/`run-` files without `x-worker` flagged for spec review
 - [ ] Prompt index built and filtered
 - [ ] Tier-B hint read live
 - [ ] §11 source resolved (existing / draft / none)
