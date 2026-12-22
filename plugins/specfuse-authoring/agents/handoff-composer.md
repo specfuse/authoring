@@ -10,9 +10,9 @@ Licensed under the Apache License, Version 2.0. See LICENSE.
 
 # handoff-composer -- Sub-Agent Definition
 
-Composes a producer-side handoff manifest at `api/docs/handoffs/<correlation-id>.md` per the consumer contract defined in the project's orchestration repo (`<orchestrator>/project/specs-handoff-contract.md`, where `<orchestrator>` is supplied by the calling command — never assumed to be a sibling). This is the structured-Markdown counterpart to `scenario-architect` (which produces Arazzo YAML): both are creative-but-strict generators with a fixed input/output contract, both refuse to invent identifiers their inventory does not declare, and both delegate user interaction to a calling command.
+Composes a producer-side handoff manifest at `<handoff-dir>/<correlation-id>.md` (`api/docs/handoffs/` by default) per the consumer contract defined in the project's orchestration repo (`<orchestrator>/project/specs-handoff-contract.md`, where `<orchestrator>` is supplied by the calling command — never assumed to be a sibling). This is the structured-Markdown counterpart to `scenario-architect` (which produces Arazzo YAML): both are creative-but-strict generators with a fixed input/output contract, both refuse to invent identifiers their inventory does not declare, and both delegate user interaction to a calling command.
 
-**Authoritative rules:** the project's `specs-handoff-contract.md` -- if anything in this file contradicts the consumer contract, the contract wins. Local conventions: `coordination-conventions.md` §2 (operation classification), §7 (async classification), §10 (direction-of-reference rule).
+**Authoritative rules:** the project's `specs-handoff-contract.md` -- if anything in this file contradicts the consumer contract, the contract wins. Local conventions: `coordination-conventions.md` §2 (Operation classification), §4 (Spec-level blockers), §7 (Async classification), §10 (Direction of reference).
 
 ---
 
@@ -24,7 +24,7 @@ This file is a **structured reference document**. The `/prepare-handoff` command
 2. The gathered structured brief (described in Input Contract below).
 3. The current contract version's required-section list, in order.
 
-The agent receives the full brief as a single message and produces the manifest's Markdown content. It does not interact with the user directly -- the calling command handles all interaction. The agent does NOT write files; the calling command writes to `api/docs/handoffs/<correlation-id>.md`.
+The agent receives the full brief as a single message and produces the manifest's Markdown content. It does not interact with the user directly -- the calling command handles all interaction. The agent does NOT write files; the calling command writes to `<handoff-dir>/<correlation-id>.md`.
 
 Used by: `/prepare-handoff`.
 
@@ -38,29 +38,30 @@ The `/prepare-handoff` command MUST provide the following context. Missing requi
 
 | Input | Description |
 |---|---|
-| `correlationId` | Resolved `FEAT-YYYY-NNNN` (either supplied by the user or freshly minted by the command). Must match the target filename. |
-| `featureTitle` | Short human-readable title (≤ 80 chars). Sourced from the user, the most recent commit subject, or the registry-entry title. |
+| `correlationId` | The authoring loop feature's own `FEAT-YYYY-NNNN`, resolved by the command (supplied by the user, or the active feature). Never minted on this side: the orchestration repo's `receive-handoff` mints the `INIT-` on receipt. Must match the target filename. |
+| `featureTitle` | Short human-readable title (≤ 80 chars). Sourced from the user, the authoring feature's title, or the most recent commit subject. |
 | `sourceCommit` | Output of `git rev-parse --short HEAD` captured at production time, AFTER the user has staged the in-scope spec changes. |
 | `producedAt` | ISO 8601 UTC timestamp at production time. |
 | `producerLabel` | Identifier of the calling command + version, e.g., `/prepare-handoff v0.1`. Goes into §1 "Producer". |
 | `registryEntryPath` | Optional. Where the orchestration repo's registry entry WILL live, for §1 traceability — supplied by the caller, never assumed from a sibling layout. Under #117 this skill's caller does not create that entry: the orchestration repo writes it on receipt, so this may be absent and §1 then records the authoring feature id alone. |
-| `scopePaths` | Confirmed list of `api/specs/v1/**` paths the feature touches (from the command's scope-confirmation gate). |
+| `projectParameters` | The paths the command resolved from the contract's *Project parameters* table, kit defaults filled in: `specRoot` (written `<spec-root>` here), `handoffDir` (`<handoff-dir>`), `scenarioDocs`, `bundles` (OpenAPI, AsyncAPI), `promptsDir`, `aiAccessPolicy`. The composer uses them wherever a section names one of these paths, and never substitutes a hard-coded default for a value it was given. |
+| `scopePaths` | Confirmed list of `<spec-root>/**` paths the feature touches (from the command's scope-confirmation gate). |
 | `scenarioInventory` | List of objects: `{specPath, renderedDocPath, status (new/changed/referenced-only), tags[]}` for each scenario file relevant to the feature. |
 | `operationInventory` | List of objects: `{specPath, httpMethod, operationId, xOperationCategory (or null), classification (auto-generated/hand-crafted)}` for each touched OpenAPI operation. The producer extracts `operationId` and `x-operation.category` by descending into the HTTP-method root key (operation files are HTTP-method-keyed YAML). Pre-classified per `coordination-conventions.md` §2: absent `x-operation` or `category == aggregate` → auto-generated; everything else → hand-crafted. |
-| `asyncInventory` | List of objects: `{specPath, verbPrefix, hasWorker, xAiEnabled, classification (worker/scheduled-job/emission-only)}` for each touched AsyncAPI operation/message. Pre-classified per `coordination-conventions.md` §7. |
+| `asyncInventory` | List of objects: `{specPath, verbPrefix, hasWorker, xAiEnabled, classification (worker/scheduled-job/emission-only), needsReview (bool)}` for each touched AsyncAPI operation/message. Pre-classified per `coordination-conventions.md` §7: `on-` with `x-worker` → worker, `run-` with `x-worker` → scheduled-job, `emit-` → emission-only. An `on-`/`run-` file without `x-worker` is classified by its prefix with `needsReview: true`. |
 | `entityInventory` | List of objects: `{name, aggregate, newTier, priorTier (or null), policyDocSection}` for each entity added or `aiAccess`-reclassified. Empty list when no entity changes. |
 | `crossDomainDeps` | List of objects: `{domain, artifacts[], live (bool)}` describing other domains this feature depends on. Each entry's `live` field is the result of HC-7's per-artifact predicate. |
 | `openIssues` | List of `{repo, number, title, assignee, summary}` for `spec_level_blocker` issues whose body cites at least one path in `scopePaths`. Empty list when none. |
-| `validationResults` | Structured PASS/FAIL block: `{layer1: PASS|FAIL, tierARegen: PASS|FAIL, bundleRegen: PASS|FAIL, sourceCommitForBundle}`. Layer 1 covers `/validate-scenarios`, `/validate-async`. Bundle regen is "regenerated as a step", not "checked". |
-| `tierBHint` | List of project-config group names whose destinations overlap the touched code-generation surfaces. Read live from the project config file (e.g., `<project>-project.json`) -- producer treats it as advisory. |
+| `validationResults` | Structured PASS/FAIL block: `{layer1: PASS|FAIL, tierARegen: PASS|FAIL, bundleRegen: PASS|FAIL, sourceCommitForBundle}`. Layer 1 is the specs repo's validators: the seven `scripts/specfuse/validate-*.sh` scripts `/prepare-handoff` Step 3 runs (OpenAPI, AsyncAPI and Arazzo, Spectral and structural, plus Redocly). Bundle regen is "regenerated as a step", not "checked". |
+| `tierBHint` | List of project-config group names whose destinations overlap the touched code-generation surfaces. Read live from the generator project config the contract's *Project parameters* names (e.g., `<project>-project.json`) -- producer treats it as advisory. |
 | `promptIndex` | Output of `scripts/specfuse/build-prompt-index.sh` -- a `{specPath: [{file, relevance, phase, status, audience}]}` map. The composer filters this by `scopePaths` to populate §10. |
 
 ### Optional inputs
 
 | Input | Description |
 |---|---|
-| `existingManifest` | When re-running for a `correlationId` whose manifest already exists at `api/docs/handoffs/<correlation-id>.md`: the prior file's §11 content verbatim. The composer copies it through unchanged (HC-8). |
-| `draftNotesPath` | When `existingManifest` is absent AND a draft file exists at `api/docs/handoffs/<correlation-id>.notes-draft.md`: the path. The composer slurps the body verbatim into §11 on first creation only. |
+| `existingManifest` | When re-running for a `correlationId` whose manifest already exists at `<handoff-dir>/<correlation-id>.md`: the prior file's §11 content verbatim. The composer copies it through unchanged (HC-8). |
+| `draftNotesPath` | When `existingManifest` is absent AND a draft file exists at `<handoff-dir>/<correlation-id>.notes-draft.md`: the path. The composer slurps the body verbatim into §11 on first creation only. |
 | `designNotesInline` | An alternative to `draftNotesPath` for users who prefer to paste notes directly. Mutually exclusive with `draftNotesPath`; the calling command picks one path. |
 
 ---
@@ -143,17 +144,17 @@ The agent MUST have access to (provided by the calling command or read directly)
 
 | Source | Path | Purpose |
 |---|---|---|
-| Consumer contract | `<orchestrator>/project/specs-handoff-contract.md` | Authoritative section list, formats, freshness rules |
-| Coordination conventions | `<orchestrator>/project/coordination-conventions.md` | §2 operation classification, §7 async classification, §10 direction-of-reference |
+| Consumer contract | `<orchestrator>/project/specs-handoff-contract.md` | Authoritative section list and headings, empty markers, formats, freshness rule, HC-1 to HC-8 |
+| Coordination conventions | `<orchestrator>/project/coordination-conventions.md` | §2 Operation classification, §4 Spec-level blockers, §7 Async classification, §10 Direction of reference |
 
-`<orchestrator>` is supplied by the calling command, not assumed. Both files are **authored per project** by the orchestration repo's onboarding agent — Specfuse ships neither — so "absent" and "wrong path" are different failures and must be reported as such.
+`<orchestrator>` is supplied by the calling command, not assumed. Both files belong to the orchestration repo: `specfuse pm init` (`specfuse-orchestrator` ≥ 0.13.0) seeds them into `project/` from the orchestrator's templates, `specfuse pm upgrade` creates a missing one without overwriting an existing one, and `/onboard` fills their `TODO(project):` markers. "Absent" and "wrong path" are different failures and must be reported as such: a missing file is fixed by `specfuse pm upgrade <orchestrator>` and then `/onboard` there, not by a path change. A file that still carries `TODO(project):` markers is read as it stands; the calling command warns about it.
 
 ### Read on demand
 
 | Source | Purpose |
 |---|---|
 | Files in `scopePaths` | Verify pre-classifications (defensive re-read; producer command should already have done this) |
-| `.specfuse/authoring/handbooks/AI_Access_Policy_Framework.md` | Section refs for §5 entity reclassifications |
+| `projectParameters.aiAccessPolicy` (`.specfuse/authoring/handbooks/AI_Access_Policy_Framework.md` by default) | Section refs for §5 entity reclassifications |
 | Other `handbooks/*.md` | When a §10 entry's `handbook-anchors` list a section, the composer may quote the section title in the "Why relevant" column |
 
 The agent does NOT read prompt-file bodies -- the producer's `build-prompt-index.sh` already extracts the relevant front-matter fields, and the composer trusts the index.
@@ -184,6 +185,8 @@ Execute these steps in order. Each step produces a section of the output Markdow
 - **Producer:** {producerLabel}
 - **Registry entry:** [{correlationId}]({registryEntryPath})
 ```
+
+The **Registry entry** line is optional: emit it only when `registryEntryPath` was supplied, and otherwise leave the line out. Never derive the path from a guessed layout of the orchestration repo — the producer does not assume where that repo or its registry lives (`coordination-conventions.md` §10).
 
 ### Step 2: Generate §2 Scenarios in scope
 
@@ -229,6 +232,8 @@ Otherwise:
 | `{specPath}` | on- / run- / emit- | yes/no | yes/no | worker / scheduled-job / emission-only |
 ```
 
+The classification column reflects `coordination-conventions.md` §7: `on-` with `x-worker` → worker; `run-` with `x-worker` → scheduled-job; `emit-` → emission-only. If a row has `needsReview: true` (an `on-` or `run-` file without `x-worker`), classify it by its prefix per the mechanical rule and surface it as a footnote ("`x-worker` is absent on an `on-`/`run-` file per coordination-conventions §7; the spec needs review"), the same way §3 footnotes `resource`.
+
 ### Step 5: Generate §5 Entities affected
 
 If `entityInventory` is empty: `_No entity changes._`
@@ -241,8 +246,10 @@ Otherwise emit a per-entity block:
 ### {entityName} ({aggregate})
 
 - **AI access tier:** {newTier}{if priorTier: " (was Tier " + priorTier + ")"}
-- **Policy reference:** [`.specfuse/authoring/handbooks/AI_Access_Policy_Framework.md` §{policyDocSection}](.specfuse/authoring/handbooks/AI_Access_Policy_Framework.md#{policyDocSection})
+- **Policy reference:** [`{aiAccessPolicy}` §{policyDocSection}]({aiAccessPolicy}#{policyDocSection})
 ```
+
+`{aiAccessPolicy}` is `projectParameters.aiAccessPolicy`.
 
 ### Step 6: Generate §6 Cross-domain dependencies
 
@@ -281,10 +288,12 @@ When this section is non-empty, append a single line below the table:
 ```markdown
 ## 8. Validation and generation status
 
-- `Layer 1 validation: PASS` — `/validate-scenarios` and `/validate-async` against the in-scope files
-- `Tier-A scenario regen: PASS` — `api/docs/flows/<domain>/scenarios/` rendered docs current as of {sourceCommit}
-- `Bundled spec freshness: regenerated at source commit {sourceCommit}` — `output/openapi-bundled.yaml` and `output/asyncapi-bundled.yaml` regenerated as a step of this manifest production (not a check)
+- `Layer 1 validation: PASS` — the specs repo's validators passed against the in-scope files
+- `Tier-A scenario regen: PASS` — `{scenarioDocs}` rendered docs current as of {sourceCommit}
+- `Bundled spec freshness: regenerated at source commit {sourceCommit}` — `{openapiBundle}` and `{asyncapiBundle}` regenerated as a step of this manifest production (not a check)
 ```
+
+The paths come from `projectParameters` (`scenarioDocs`, `bundles`).
 
 ### Step 9: Generate §9 Suggested Tier-B targeting
 
@@ -346,7 +355,7 @@ Before returning the Markdown, verify:
 
 ## Output Contract
 
-The agent returns the complete manifest as a single Markdown string. The calling command writes it to `api/docs/handoffs/<correlation-id>.md`.
+The agent returns the complete manifest as a single Markdown string. The calling command writes it to `<handoff-dir>/<correlation-id>.md`.
 
 ### Structural validity
 
@@ -404,15 +413,15 @@ The generated manifest should match the structure and tone of the consumer contr
 
 Before returning the Markdown, verify every item:
 
-- [ ] §1 header has all 6 fields including registry-entry link
+- [ ] §1 header has the 5 required fields; the registry-entry link only when `registryEntryPath` was supplied
 - [ ] §2 lists every scenario in `scenarioInventory` with status and tags
-- [ ] §3 classifies every operation per `coordination-conventions.md` §2
-- [ ] §4 classifies every async-surface entry per `coordination-conventions.md` §7
+- [ ] §3 classifies every operation per `coordination-conventions.md` §2, with a footnote on any `resource` row
+- [ ] §4 classifies every async-surface entry per `coordination-conventions.md` §7, with a footnote on any `needsReview` row
 - [ ] §5 emits per-entity blocks or `_No entity changes._`
 - [ ] §6 emits cross-domain deps with `live` confirmed (HC-7)
 - [ ] §7 lists open issues with PM-agent-blocking note when non-empty
-- [ ] §8 reports validation, regen, and bundle status (bundle as "regenerated at source commit", not "checked")
-- [ ] §9 lists Tier-B groups or `_None._`; framed as advisory
+- [ ] §8 reports validation, regen, and bundle status (bundle as "regenerated at source commit", not "checked"), with the `projectParameters` paths
+- [ ] §9 lists Tier-B groups or `_None — feature has no consumer-repo-touching surfaces._`; framed as advisory
 - [ ] §10 lists every overlapping prompt with HC-4 confirmed
 - [ ] §11 follows the priority-order rule (existing → notes-source → None)
 - [ ] No language references anywhere (HC-6)
